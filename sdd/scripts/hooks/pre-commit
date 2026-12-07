@@ -1,0 +1,62 @@
+#!/bin/sh
+# pre-commit: enforcement local do kit SDD, sem depender de CI remoto.
+#
+# Instalação (no repositório onde o kit está instalado):
+#   cp sdd/scripts/hooks/pre-commit .git/hooks/pre-commit
+#   chmod +x .git/hooks/pre-commit
+#
+# O que valida antes de cada commit:
+#   1. todo run JSON criado/alterado sob docs/plan/sdd-runs/ contra o
+#      contrato (sdd/schemas/validate_run.py);
+#   2. consistência do kit (sdd/scripts/check_consistency.py; sem as
+#      checagens de release em destinos instalados, que não têm CHANGELOG).
+#
+# Em repositórios sem o kit instalado, sai sem fazer nada.
+# Para pular conscientemente: git commit --no-verify.
+
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+cd "$ROOT"
+
+if [ ! -f sdd/scripts/check_consistency.py ]; then
+    echo "pre-commit: kit SDD não instalado neste repositório; nada a validar."
+    exit 0
+fi
+
+fail=0
+
+# 1) Runs SDD staged (criados/alterados/renomeados/copiados).
+staged_runs=$(git diff --cached --name-only --diff-filter=ACMR -- docs/plan/sdd-runs/ 2>/dev/null | grep '\.json$' || true)
+if [ -n "$staged_runs" ]; then
+    for run in $staged_runs; do
+        if [ -f "$run" ]; then
+            echo "pre-commit: validando $run"
+            if ! python3 sdd/schemas/validate_run.py "$run"; then
+                fail=1
+            fi
+        fi
+    done
+fi
+
+# 2) Consistência do kit.
+if [ -f CHANGELOG.md ]; then
+    # Repositório do kit: validação completa (inclui checagens de release).
+    if ! python3 sdd/scripts/check_consistency.py; then
+        fail=1
+    fi
+else
+    # Destino instalado: sem checagens de release.
+    if ! python3 sdd/scripts/check_consistency.py --root "$ROOT" --skip-release-checks; then
+        fail=1
+    fi
+fi
+
+if [ "$fail" -ne 0 ]; then
+    echo ""
+    echo "pre-commit: problemas encontrados; commit bloqueado."
+    echo "Corrija os itens acima e tente novamente (ou use --no-verify conscientemente)."
+    exit 1
+fi
+
+exit 0

@@ -1,0 +1,35 @@
+# syntax=docker/dockerfile:1
+# HANNA API — imagem da aplicação FastAPI (passo 1 do plano §7).
+
+FROM python:3.12-slim AS runtime
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Instalação das dependências primeiro (camada cacheável).
+COPY pyproject.toml alembic.ini ./
+COPY src ./src
+# torch em build CPU: os serviços api/worker não têm GPU no compose (o
+# llama-server com CUDA é profile opcional); evita a imagem CUDA de vários GB.
+# O extra `embeddings` traz sentence-transformers (plano §2.6; RN-009).
+RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch \
+    && pip install --no-cache-dir ".[embeddings]"
+
+# Usuário non-root (princípio de menor privilégio; RNF-005/AC-018).
+RUN useradd --create-home --uid 10001 hanna
+USER hanna
+
+# Modelo de embeddings pré-carregado na imagem: sem download em runtime
+# (geração local determinística; RN-009). Nome = DEFAULT_EMBEDDING_MODEL
+# (src/hanna/inference/embeddings.py); ao sobrescrever HANNA_EMBEDDINGS_MODEL,
+# o modelo será baixado no primeiro uso.
+ENV HF_HOME=/home/hanna/.cache/huggingface
+RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')"
+
+EXPOSE 8000
+
+# Factory: as settings vêm exclusivamente do ambiente (sem segredos na imagem).
+CMD ["uvicorn", "--factory", "hanna.main:create_app", "--host", "0.0.0.0", "--port", "8000"]

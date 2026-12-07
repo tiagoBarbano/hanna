@@ -1,0 +1,35 @@
+# HANNA — proxy reverso com TLS para produção (RNF-003/AC-019).
+#
+# O Caddy termina o HTTPS na borda (HTTP→HTTPS automático) e encaminha
+# para a API em http local. Com este proxy:
+#
+#   - mantenha HANNA_SECURE_COOKIES=true na API (cookie de sessão só
+#     sobre HTTPS — exigido por HANNA_ENVIRONMENT=prod);
+#   - a API pode continuar escutando http://127.0.0.1:8001 (compose) ou
+#     use HANNA_SERVER_HOST/PORT conforme necessário.
+#
+# Uso (minipc/servidor):
+#   docker run --rm -p 80:80 -p 443:443 \
+#     -v "$PWD/app/back/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+#     -v caddy_data:/data caddy:2 run --config /etc/caddy/Caddyfile
+#
+# Requisitos: domínio apontando para o host (certificado automático
+# Let's Encrypt) OU `tls internal` para certificado auto-assinado interno.
+
+{
+    # Ajuste o e-mail de contato para o certificado automático.
+    email admin@example.com
+}
+
+hanna.example.com {
+    # HTTP entra e é redirecionado para HTTPS automaticamente.
+    reverse_proxy 127.0.0.1:8001
+}
+
+# Alternativa sem domínio público (rede local confiável / minipc):
+# descomente e ajuste o hostname; o Caddy emite certificado interno.
+#
+# hanna.local {
+#     tls internal
+#     reverse_proxy 127.0.0.1:8001
+# }

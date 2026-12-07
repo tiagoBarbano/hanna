@@ -1,0 +1,34 @@
+import {
+  Activity,
+  Bot,
+  Brain,
+  CalendarClock,
+  LayoutDashboard,
+  ListTodo,
+  MessageSquare,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
+
+export interface ShellNavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+}
+
+/** Itens de navegação da área autenticada (sidebar + drawer mobile). */
+export const SHELL_NAV_ITEMS: ShellNavItem[] = [
+  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/tasks", label: "Tarefas", icon: ListTodo },
+  { href: "/schedules", label: "Agendamentos", icon: CalendarClock },
+  { href: "/memory", label: "Memória", icon: Brain },
+  { href: "/agents", label: "Agentes", icon: Bot },
+  { href: "/approvals", label: "Aprovações", icon: ShieldCheck },
+  { href: "/activities", label: "Atividades", icon: Activity },
+  { href: "/chat", label: "Chat", icon: MessageSquare },
+];
+
+/** Indica se `pathname` pertence à rota `href` (rota exata ou sub-rota). */
+export function isActivePath(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}

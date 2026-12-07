@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "hanna-agendamentos-tarefas",
+  "title": "Agendamentos de tarefas com acesso a APIs externas",
+  "project": "hanna",
+  "createdAt": "2026-12-07T19:46:14Z",
+  "updatedAt": "2026-12-07T19:46:30Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/agendamentos-tarefas/specification.md",
+    "analysis": "docs/domains/hanna/agendamentos-tarefas/analysis.md",
+    "implementationPlan": "docs/domains/hanna/agendamentos-tarefas/implementation-plan.md",
+    "traceability": "docs/domains/hanna/agendamentos-tarefas/traceability.md",
+    "independentReview": "docs/domains/hanna/agendamentos-tarefas/independent-review.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T19:46:15Z",
+      "approver": "Tiago Ventura",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/specification.md"
+      ]
+    },
+    "analysis": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T19:46:17Z",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/analysis.md"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "implementationPlan": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T19:46:20Z",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/implementation-plan.md"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "planValidation": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T19:46:23Z",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/plan-validation.md"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "implementation": {
+      "status": "completed",
+      "updatedAt": "2026-12-07T19:46:25Z",
+      "evidence": [
+        "estado 'completed' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    "testing": {
+      "status": "completed",
+      "updatedAt": "2026-12-07T19:46:27Z",
+      "evidence": [
+        "estado 'completed' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    "traceability": {
+      "status": "completed",
+      "updatedAt": "2026-12-07T19:46:29Z",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/traceability.md"
+      ]
+    },
+    "codeReview": {
+      "status": "in_progress",
+      "updatedAt": "2026-12-07T19:46:30Z",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-07T19:46:14Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'hanna-agendamentos-tarefas'"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:15Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/specification.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:16Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:17Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/analysis.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:18Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:19Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "SDD Implementation Agent",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/implementation-plan.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:20Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/implementation-plan.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:21Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:22Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "SDD Plan Validation Agent",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/plan-validation.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:23Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/plan-validation.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:24Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:25Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'completed' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:26Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:27Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'completed' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:28Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:29Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/traceability.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:30Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    }
+  ]
+}

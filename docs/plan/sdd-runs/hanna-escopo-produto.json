@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "hanna-escopo-produto",
+  "title": "Avaliação do escopo bruto do produto HANNA (req.md)",
+  "project": "hanna",
+  "createdAt": "2026-12-07T01:25:18Z",
+  "updatedAt": "2026-12-07T01:25:35Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/mvp/specification.md",
+    "analysis": "docs/domains/hanna/mvp/analysis.md",
+    "implementationPlan": "docs/domains/hanna/mvp/implementation-plan.md",
+    "independentReview": "docs/domains/hanna/mvp/independent-review.md",
+    "traceability": "docs/domains/hanna/mvp/traceability.md",
+    "checklist": "docs/domains/hanna/mvp/checklist.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T01:25:20Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/specification.md; aprovação funcional explícita do Product Owner (Tiago Ventura) na conversa SDD de 2026-12-06"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "analysis": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T01:25:23Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/analysis.md; aprovação humana explícita do Product Owner (Tiago Ventura) na conversa SDD de 2026-12-06"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "implementationPlan": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T01:25:26Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/implementation-plan.md; aprovação humana explícita do Product Owner/responsável técnico (Tiago Ventura) na conversa SDD de 2026-12-06"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "planValidation": {
+      "status": "approved",
+      "updatedAt": "2026-12-07T01:25:29Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/plan-validation.md; decisoes Q1-Q5 confirmadas pelo Product Owner (Tiago Ventura) na conversa SDD de 2026-12-06: Q1=metas condicionadas a benchmark no passo 6; Q2=modelo confirmado, hospedagem em minipc (dev local apenas para desenvolvimento); Q3=excecao T3; Q4=excecoes T7/T8; Q5=corricoes INC-01/INC-02"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "implementation": {
+      "status": "completed",
+      "updatedAt": "2026-12-07T01:25:31Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/implementation-summary.md (fechamento DoD); passos 1-13 do implementation-plan.md implementados; 164/164 pytest, cobertura 93%, ruff+mypy strict limpos, frontend build limpo, Playwright 11/11"
+      ]
+    },
+    "testing": {
+      "status": "completed",
+      "updatedAt": "2026-12-07T01:25:33Z",
+      "evidence": [
+        "Suite completa executada e reproduzida em 2026-12-07: backend pytest 164/164 (cobertura 93%, nenhum modulo <80%); frontend lint/tsc/build limpos; Playwright e2e 11/11 (6.9s, stack docker api/postgres healthy); testes com marcadores SDD AC/REQ/RNF"
+      ]
+    },
+    "traceability": {
+      "status": "completed",
+      "updatedAt": "2026-12-07T01:25:35Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/traceability.md (matriz completa 15/15 REQ, 5/5 RNF, 9/10 RN + RN-010 justificado, 26/26 AC; check_traceability.py exit 0) e docs/domains/hanna/mvp/checklist.md (DoD com evidencias 2026-12-07); e2e reexecutado apos correcao de comentarios: 11/11"
+      ]
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-07T01:25:18Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/input/inbox/req.md (versão 0.2)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:19Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/specification.md (rascunho PRD Writer, validado por validate_specification.py com exit 0)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:20Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/specification.md; aprovação funcional explícita do Product Owner (Tiago Ventura) na conversa SDD de 2026-12-06"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:21Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/specification.md aprovada (gate specification approved por Tiago Ventura em 2026-12-06)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:22Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/analysis.md (mapeia REQ-001..015, RNF-001..005, RN-001..010, AC-001..026; evidência greenfield verificável; sem conflitos normativos novos)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:23Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/analysis.md; aprovação humana explícita do Product Owner (Tiago Ventura) na conversa SDD de 2026-12-06"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:24Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/analysis.md aprovada (gate analysis approved por Tiago Ventura); diretório de aplicação definido em app/ (app/back, app/front) por decisão do Product Owner"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:25Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/implementation-plan.md (derivado da specification aprovada e analysis aprovada; 26/26 AC com testes previstos; decisões técnicas justificadas; decisões pendentes com responsável na seção 8)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:26Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/implementation-plan.md; aprovação humana explícita do Product Owner/responsável técnico (Tiago Ventura) na conversa SDD de 2026-12-06"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:27Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "implementationPlan approved (gate registrado); comparação plano x specification x analysis conforme lifecycle Etapa 3"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:28Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/plan-validation.md (veredito APROVADO COM RESSALVAS; INC-01/INC-02 corrigidos por emenda ao implementation-plan.md em 2026-12-06; decisoes humanas Q1-Q5 pendentes na secao 3 do artefato)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:29Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/plan-validation.md; decisoes Q1-Q5 confirmadas pelo Product Owner (Tiago Ventura) na conversa SDD de 2026-12-06: Q1=metas condicionadas a benchmark no passo 6; Q2=modelo confirmado, hospedagem em minipc (dev local apenas para desenvolvimento); Q3=excecao T3; Q4=excecoes T7/T8; Q5=corricoes INC-01/INC-02"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:30Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "planValidation approved (gate registrado com decisoes Q1-Q5 de Tiago Ventura); inicio pelo passo 1-2 da ordem de implementacao do implementation-plan.md"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:31Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/implementation-summary.md (fechamento DoD); passos 1-13 do implementation-plan.md implementados; 164/164 pytest, cobertura 93%, ruff+mypy strict limpos, frontend build limpo, Playwright 11/11"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:32Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "execucao da suite completa para evidencia da etapa testing"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:33Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Suite completa executada e reproduzida em 2026-12-07: backend pytest 164/164 (cobertura 93%, nenhum modulo <80%); frontend lint/tsc/build limpos; Playwright e2e 11/11 (6.9s, stack docker api/postgres healthy); testes com marcadores SDD AC/REQ/RNF"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:34Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "geracao da matriz de rastreabilidade e checklist (Etapa 6)"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:35Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/traceability.md (matriz completa 15/15 REQ, 5/5 RNF, 9/10 RN + RN-010 justificado, 26/26 AC; check_traceability.py exit 0) e docs/domains/hanna/mvp/checklist.md (DoD com evidencias 2026-12-07); e2e reexecutado apos correcao de comentarios: 11/11"
+      ]
+    }
+  ]
+}

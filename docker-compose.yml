@@ -1,0 +1,143 @@
+# HANNA — orquestração local do MVP (plano §7, passo 1).
+#
+# Serviços: postgres+pgvector, api, worker, front e llama-server (profile
+# opcional "llama": a GPU da máquina de dev é apenas ambiente de desenvolvimento;
+# a produção roda em minipc — ver §8 do implementation-plan).
+#
+# Variáveis obrigatórias via .env na raiz (ver .env.example): nenhum segredo
+# é hardcoded neste arquivo.
+#
+# Uso:
+#   docker compose up -d                 # base (postgres, api, worker, front)
+#   docker compose --profile llama up    # inclui llama-server (GPU local)
+
+name: hanna
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${HANNA_POSTGRES_USER:-hanna}
+      POSTGRES_PASSWORD: ${HANNA_POSTGRES_PASSWORD:?defina HANNA_POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: ${HANNA_POSTGRES_DB:-hanna}
+    ports:
+      # Host 5433: evita conflito com instâncias locais em 5432.
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - hanna_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${HANNA_POSTGRES_USER:-hanna} -d ${HANNA_POSTGRES_DB:-hanna}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build:
+      context: ./app/back
+      dockerfile: Dockerfile
+    environment:
+      HANNA_DATABASE_URL: postgresql://${HANNA_POSTGRES_USER:-hanna}:${HANNA_POSTGRES_PASSWORD}@postgres:5432/${HANNA_POSTGRES_DB:-hanna}
+      HANNA_SINGLE_USER_USERNAME: ${HANNA_SINGLE_USER_USERNAME:-owner}
+      HANNA_SINGLE_USER_PASSWORD: ${HANNA_SINGLE_USER_PASSWORD:?defina HANNA_SINGLE_USER_PASSWORD no .env}
+      HANNA_SECURE_COOKIES: ${HANNA_SECURE_COOKIES:-false} # dev local http; True em produção (HTTPS — RNF-003/AC-019)
+      HANNA_CORS_ORIGINS: '["http://localhost:3000"]'
+      HANNA_LOG_LEVEL: ${HANNA_LOG_LEVEL:-INFO}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Aplica as migrations V001–V011 antes de subir a API.
+    command:
+      - sh
+      - -c
+      - alembic -c alembic.ini upgrade head && uvicorn --factory hanna.main:create_app --host 0.0.0.0 --port 8000
+    ports:
+      # Host 8001: evita conflito com outras APIs locais em 8000.
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  worker:
+    build:
+      context: ./app/back
+      dockerfile: Dockerfile
+    # Rede do host (dev): permite alcançar o llama-server publicado em
+    # 127.0.0.1:8080 mantendo a validação loopback de RN-009 sem alterar código.
+    # O banco é acessado pela porta publicada no host (5433).
+    network_mode: host
+    environment:
+      HANNA_DATABASE_URL: postgresql://${HANNA_POSTGRES_USER:-hanna}:${HANNA_POSTGRES_PASSWORD}@127.0.0.1:5433/${HANNA_POSTGRES_DB:-hanna}
+      HANNA_LOG_LEVEL: ${HANNA_LOG_LEVEL:-INFO}
+      # Agendamentos de tarefas (opt-in — agendamentos-tarefas §4.5).
+      HANNA_SCHEDULES_ENABLED: ${HANNA_SCHEDULES_ENABLED:-false}
+      HANNA_SCHEDULES_SWEEP_INTERVAL_SECONDS: ${HANNA_SCHEDULES_SWEEP_INTERVAL_SECONDS:-30}
+      HANNA_SCHEDULES_DEFAULT_TIMEZONE: ${HANNA_SCHEDULES_DEFAULT_TIMEZONE:-UTC}
+      HANNA_SCHEDULES_CATCHUP_MAX_OCCURRENCES: ${HANNA_SCHEDULES_CATCHUP_MAX_OCCURRENCES:-1}
+      HANNA_SCHEDULES_COMMANDS_ENABLED: ${HANNA_SCHEDULES_COMMANDS_ENABLED:-false}
+      # Fetch externo somente-leitura (trava global existente permanece).
+      HANNA_EXTERNAL_ENABLED: ${HANNA_EXTERNAL_ENABLED:-false}
+      HANNA_EXTERNAL_TIMEOUT_SECONDS: ${HANNA_EXTERNAL_TIMEOUT_SECONDS:-10}
+      HANNA_EXTERNAL_CONNECT_TIMEOUT_SECONDS: ${HANNA_EXTERNAL_CONNECT_TIMEOUT_SECONDS:-5}
+      HANNA_EXTERNAL_MAX_RETRIES: ${HANNA_EXTERNAL_MAX_RETRIES:-2}
+      HANNA_EXTERNAL_MAX_RESPONSE_BYTES: ${HANNA_EXTERNAL_MAX_RESPONSE_BYTES:-1048576}
+      HANNA_EXTERNAL_MIN_REQUEST_INTERVAL_SECONDS: ${HANNA_EXTERNAL_MIN_REQUEST_INTERVAL_SECONDS:-2.0}
+      HANNA_COINGECKO_BASE_URL: ${HANNA_COINGECKO_BASE_URL:-https://api.coingecko.com/api/v3}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["python", "-m", "hanna.worker"]
+    # Worker não publica porta (placeholder do passo 1; poller/runner nos
+    # passos 5/9).
+
+  front:
+    build:
+      context: ./app/front
+      dockerfile: Dockerfile
+    environment:
+      # URL pública da API vista pelo browser (host 8001).
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8001/api/v1
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  # Profile opcional: llama-server (OpenAI-compatible) para inferência local.
+  # Requer GPU + NVIDIA Container Toolkit na máquina de dev; em produção o
+  # modelo (Qwen 7–8B instruct Q4_K_M) é servido no minipc. Monte os GGUFs
+  # em ./models (fora do versionamento).
+  llama-server:
+    image: ghcr.io/ggml-org/llama.cpp:server-cuda
+    profiles: ["llama"]
+    # GPU local (dev). Em produção o modelo roda no minipc (plano §2.5/§8).
+    runtime: nvidia
+    # GGUF split: llama.cpp carrega os shards a partir do primeiro.
+    # Flags idênticas ao benchmark de 2026-12-07 (-c 8192 -ngl 99 --jinja).
+    command:
+      - -m
+      - /models/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - -c
+      - "8192"
+      - -ngl
+      - "99"
+      - --jinja
+    volumes:
+      - ./models:/models:ro
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  hanna_pgdata:

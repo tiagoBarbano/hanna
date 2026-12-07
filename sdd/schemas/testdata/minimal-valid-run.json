@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "minimal-valid-run",
+  "title": "Fixture minima valida de registro SDD",
+  "project": "template-sdd",
+  "createdAt": "2026-01-01T00:00:00Z",
+  "updatedAt": "2026-01-01T00:00:00Z",
+  "artifacts": {
+    "specification": "docs/domains/demo/minimal-valid/specification.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "in_progress",
+      "updatedAt": "2026-01-01T00:00:00Z"
+    },
+    "analysis": { "status": "not_started" },
+    "implementationPlan": { "status": "not_started" },
+    "planValidation": { "status": "not_started" },
+    "implementation": { "status": "not_started" },
+    "testing": { "status": "not_started" },
+    "traceability": { "status": "not_started" },
+    "codeReview": { "status": "not_started" },
+    "deployment": { "status": "not_started" }
+  },
+  "history": [
+    {
+      "at": "2026-01-01T00:00:00Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "fixture de teste do kit SDD",
+      "evidence": ["sdd/schemas/testdata/minimal-valid-run.json"]
+    }
+  ]
+}

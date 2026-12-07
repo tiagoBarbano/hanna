@@ -1,0 +1,36 @@
+# Segredos e configuração local
+.env
+!.env.example
+
+# Python (backend)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+coverage/
+coverage.xml
+.coverage
+
+# Node (frontend)
+node_modules/
+.next/
+out/
+
+# Relatórios de teste (Playwright)
+test-results/
+playwright-report/
+
+# Modelos locais (llama-server)
+models/
+
+# Editores/SO
+*.swp
+.DS_Store
+
+# Config local de ferramentas de agente
+.opencode/

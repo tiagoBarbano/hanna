@@ -1,0 +1,164 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-heading: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Tema HANNA — "Aurora Ink": papel quente + tinta índigo-violeta, com
+ * sidebar sempre escura e acento violeta. Suporte a tema escuro completo.
+ */
+
+:root {
+  --background: oklch(0.985 0.004 100);
+  --foreground: oklch(0.24 0.02 278);
+  --card: oklch(0.995 0.002 100);
+  --card-foreground: oklch(0.24 0.02 278);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.02 278);
+  --primary: oklch(0.49 0.22 273);
+  --primary-foreground: oklch(0.985 0.005 273);
+  --secondary: oklch(0.955 0.008 278);
+  --secondary-foreground: oklch(0.35 0.03 278);
+  --muted: oklch(0.955 0.006 278);
+  --muted-foreground: oklch(0.5 0.025 278);
+  --accent: oklch(0.945 0.03 283);
+  --accent-foreground: oklch(0.4 0.1 283);
+  --destructive: oklch(0.56 0.21 26);
+  --success: oklch(0.5 0.14 155);
+  --warning: oklch(0.52 0.12 70);
+  --info: oklch(0.52 0.16 250);
+  --border: oklch(0.905 0.008 278);
+  --input: oklch(0.885 0.01 278);
+  --ring: oklch(0.49 0.22 273);
+  --chart-1: oklch(0.49 0.22 273);
+  --chart-2: oklch(0.6 0.17 195);
+  --chart-3: oklch(0.65 0.19 330);
+  --chart-4: oklch(0.7 0.15 85);
+  --chart-5: oklch(0.55 0.14 155);
+  --radius: 0.625rem;
+  /* Sidebar sempre escura (ambos os temas) — identidade fixa da marca. */
+  --sidebar: oklch(0.215 0.025 278);
+  --sidebar-foreground: oklch(0.88 0.01 278);
+  --sidebar-primary: oklch(0.62 0.19 273);
+  --sidebar-primary-foreground: oklch(0.98 0.005 273);
+  --sidebar-accent: oklch(0.28 0.03 278);
+  --sidebar-accent-foreground: oklch(0.97 0.005 278);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.19 273);
+}
+
+.dark {
+  --background: oklch(0.17 0.018 278);
+  --foreground: oklch(0.935 0.008 278);
+  --card: oklch(0.21 0.022 278);
+  --card-foreground: oklch(0.95 0.006 278);
+  --popover: oklch(0.22 0.022 278);
+  --popover-foreground: oklch(0.95 0.006 278);
+  --primary: oklch(0.63 0.19 273);
+  --primary-foreground: oklch(0.16 0.02 278);
+  --secondary: oklch(0.26 0.025 278);
+  --secondary-foreground: oklch(0.9 0.01 278);
+  --muted: oklch(0.25 0.022 278);
+  --muted-foreground: oklch(0.68 0.02 278);
+  --accent: oklch(0.28 0.04 283);
+  --accent-foreground: oklch(0.9 0.03 283);
+  --destructive: oklch(0.68 0.19 25);
+  --success: oklch(0.72 0.16 155);
+  --warning: oklch(0.8 0.13 85);
+  --info: oklch(0.72 0.12 240);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.63 0.19 273);
+  --chart-1: oklch(0.63 0.19 273);
+  --chart-2: oklch(0.7 0.14 195);
+  --chart-3: oklch(0.72 0.16 330);
+  --chart-4: oklch(0.8 0.13 85);
+  --chart-5: oklch(0.72 0.14 155);
+  --sidebar: oklch(0.15 0.016 278);
+  --sidebar-foreground: oklch(0.88 0.01 278);
+  --sidebar-primary: oklch(0.63 0.19 273);
+  --sidebar-primary-foreground: oklch(0.16 0.02 278);
+  --sidebar-accent: oklch(0.24 0.025 278);
+  --sidebar-accent-foreground: oklch(0.97 0.005 278);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.63 0.19 273);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+  ::selection {
+    background: color-mix(in oklch, var(--primary) 20%, transparent);
+  }
+  /* Scrollbar discreta (Firefox + WebKit). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}

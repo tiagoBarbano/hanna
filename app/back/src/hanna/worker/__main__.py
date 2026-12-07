@@ -1,0 +1,296 @@
+"""Processo worker da HANNA (passos 4–5 do plano §7).
+
+Composição: reconciliações no boot (``bootstrap.py``), APScheduler de
+expirações a cada 30 s (``scheduler.py``) e poller de jobs com
+``FOR UPDATE SKIP LOCKED`` (``poller.py``). O runner de agentes e o executor
+de sandbox entram nos passos 8–9.
+
+A composição é extraída em ``compose_worker`` (testável sem event loop de
+produção); ``main`` apenas inicializa o pool, executa o ciclo de vida e
+faz a limpeza (cancelamento gracioso do poller, scheduler, cliente de
+inferência e pool).
+"""
+
+# SDD: AC-008, AC-015 (base), RN-003, RN-004
+import asyncio
+import contextlib
+from dataclasses import dataclass
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+from hanna.config.settings import Settings, get_settings
+from hanna.features.activities.repository import ActivityRepository, AuditLogRepository
+from hanna.features.activities.service import ActivityService
+from hanna.features.agents.repository import AgentRepository
+from hanna.features.agents.runner import AgentRunRunner
+from hanna.features.agents.service import (
+    AGENT_RUN_JOB,
+    AgentService,
+)
+from hanna.features.approvals.repository import ApprovalRequestRepository
+from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.service import AssistantTurnRunner
+from hanna.features.conversations.repository import (
+    ConversationRepository,
+    MessageRepository,
+)
+from hanna.features.conversations.service import (
+    ASSISTANT_TURN_JOB_KIND,
+    ConversationService,
+)
+from hanna.features.jobs.repository import JobRepository
+from hanna.features.jobs.service import JobService
+from hanna.features.memory.repository import MemoryRepository
+from hanna.features.memory.service import MemoryService
+from hanna.features.notifications.repository import NotificationRepository
+from hanna.features.notifications.service import NotificationService
+from hanna.features.schedules.repository import (
+    ScheduleRepository,
+    ScheduleRunRepository,
+)
+from hanna.features.schedules.runner import ScheduleRunRunner
+from hanna.features.schedules.service import SCHEDULE_RUN_JOB, ScheduleService
+from hanna.features.tasks.repository import TaskRepository
+from hanna.features.tasks.runner import TaskCreateRunner
+from hanna.features.tasks.service import (
+    TASK_CREATE_JOB,
+    TaskService,
+)
+from hanna.inference.client import InferenceClient
+from hanna.inference.embeddings import LocalEmbeddingClient
+from hanna.integrations.external import (
+    ExternalDataGateway,
+    ExternalDataPolicy,
+    ExternalFetchLimits,
+)
+from hanna.integrations.providers import ProviderSpec
+from hanna.integrations.providers.coingecko import coingecko_provider
+from hanna.shared.db import DatabasePool
+from hanna.shared.logging import configure_logging, get_logger
+from hanna.worker.bootstrap import bootstrap_worker
+from hanna.worker.poller import JobHandler, Poller
+from hanna.worker.scheduler import build_scheduler
+
+logger = get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class WorkerComponents:
+    """Componentes compostos do processo worker (superfície testável)."""
+
+    settings: Settings
+    pool: DatabasePool
+    approval_service: ApprovalService
+    job_service: JobService
+    agent_service: AgentService
+    task_service: TaskService
+    memory_service: MemoryService
+    conversation_service: ConversationService
+    inference_client: InferenceClient
+    schedule_service: ScheduleService | None
+    poller: Poller
+    scheduler: AsyncIOScheduler
+
+
+def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
+    """Compõe serviços/repositórios do worker (construção, sem I/O).
+
+    Handlers registrados no poller:
+
+    - ``assistant_turn`` — turno do assistente via inferência local
+      (SDD: REQ-002, REQ-003, AC-002, AC-003);
+    - ``agent_run`` — runner de agentes via inferência local
+      (SDD: REQ-007, REQ-008, AC-008);
+    - ``task_create`` — criação de tarefa via conversa (SDD: REQ-011,
+      REQ-012, AC-013).
+    """
+    activity_service = ActivityService(ActivityRepository(pool))
+    audit_repository = AuditLogRepository(pool)
+    approval_service = ApprovalService(
+        ApprovalRequestRepository(pool),
+        activity_service,
+        audit_repository,
+    )
+    job_service = JobService(
+        pool,
+        JobRepository(pool),
+        audit_repository,
+        default_max_attempts=settings.worker_job_max_attempts,
+        retry_base_seconds=settings.worker_job_retry_base_seconds,
+    )
+
+    # Agentes e tarefas (passos 9–10).
+    agent_service = AgentService(pool, AgentRepository(pool), job_service)
+    task_service = TaskService(pool, TaskRepository(pool), job_service)
+
+    # Stack de conversas/memória para o turno do assistente (passo 7):
+    # contexto = histórico + busca semântica de memória (embeddings locais).
+    # SDD: REQ-002, REQ-004, REQ-005, RN-009
+    embedding_client = LocalEmbeddingClient(
+        settings.embeddings_model, device=settings.embeddings_device
+    )
+    memory_service = MemoryService(pool, MemoryRepository(pool), embedding_client)
+    conversation_service = ConversationService(
+        pool,
+        ConversationRepository(pool),
+        MessageRepository(pool),
+        job_service,
+        memory_service,
+        context_messages=settings.inference_context_messages,
+        memory_limit=settings.inference_memory_limit,
+    )
+    inference_client = InferenceClient(
+        settings.inference_base_url,
+        model=settings.inference_model,
+        timeout_seconds=settings.inference_timeout_seconds,
+        connect_timeout_seconds=settings.inference_connect_timeout_seconds,
+        max_retries=settings.inference_max_retries,
+        max_tokens=settings.inference_max_tokens,
+    )
+    turn_runner = AssistantTurnRunner(
+        pool, conversation_service, inference_client, activity_service
+    )
+    agent_runner = AgentRunRunner(
+        pool,
+        AgentRepository(pool),
+        agent_service,
+        inference_client,
+        activity_service,
+    )
+    task_create_runner = TaskCreateRunner(task_service)
+
+    # Agendamentos de tarefas (agendamentos-tarefas — plano §4.4): serviço,
+    # runner do job ``schedule_run`` e varredura opcional (opt-in via
+    # ``HANNA_SCHEDULES_ENABLED``).
+    # SDD: REQ-016, REQ-017, RN-012, AC-027
+    schedules_repository = ScheduleRepository(pool)
+    schedule_runs_repository = ScheduleRunRepository(pool)
+    schedule_service = ScheduleService(
+        pool,
+        schedules_repository,
+        schedule_runs_repository,
+        job_service,
+        audit_repository,
+        default_timezone=settings.schedules_default_timezone,
+        commands_enabled=settings.schedules_commands_enabled,
+        catchup_max_occurrences=settings.schedules_catchup_max_occurrences,
+    )
+    providers: dict[str, ProviderSpec] = {
+        "coingecko": coingecko_provider(settings.coingecko_base_url)
+    }
+    external_fetch_gateway: ExternalDataGateway | None = None
+    if settings.schedules_enabled:
+        external_fetch_gateway = ExternalDataGateway(
+            ExternalDataPolicy(enabled=settings.external_enabled),
+            audit_repository,
+            providers=providers,
+            limits=ExternalFetchLimits(
+                timeout_seconds=settings.external_timeout_seconds,
+                connect_timeout_seconds=settings.external_connect_timeout_seconds,
+                max_retries=settings.external_max_retries,
+                max_response_bytes=settings.external_max_response_bytes,
+                min_request_interval_seconds=(
+                    settings.external_min_request_interval_seconds
+                ),
+            ),
+        )
+    schedule_run_runner = ScheduleRunRunner(
+        schedule_service,
+        schedule_runs_repository,
+        activity_service,
+        NotificationService(NotificationRepository(pool)),
+        inference_client,
+        gateway=external_fetch_gateway,
+    )
+
+    handlers: dict[str, JobHandler] = {
+        ASSISTANT_TURN_JOB_KIND: turn_runner.run,
+        AGENT_RUN_JOB: agent_runner.run,
+        TASK_CREATE_JOB: task_create_runner.run,
+    }
+    if settings.schedules_enabled:
+        handlers[SCHEDULE_RUN_JOB] = schedule_run_runner.run
+    poller = Poller(
+        job_service,
+        handlers=handlers,
+        poll_interval_seconds=settings.worker_poll_interval_seconds,
+        batch_size=settings.worker_job_batch_size,
+    )
+    scheduler = build_scheduler(
+        approval_service,
+        schedule_service=(schedule_service if settings.schedules_enabled else None),
+        sweep_interval_seconds=settings.schedules_sweep_interval_seconds,
+    )
+
+    return WorkerComponents(
+        settings=settings,
+        pool=pool,
+        approval_service=approval_service,
+        job_service=job_service,
+        agent_service=agent_service,
+        task_service=task_service,
+        memory_service=memory_service,
+        conversation_service=conversation_service,
+        inference_client=inference_client,
+        schedule_service=(schedule_service if settings.schedules_enabled else None),
+        poller=poller,
+        scheduler=scheduler,
+    )
+
+
+async def run_worker(
+    settings: Settings, pool: DatabasePool
+) -> tuple[WorkerComponents, asyncio.Task[None]]:
+    """Compõe, faz o boot (reconciliações) e inicia scheduler + poller.
+
+    Returns:
+        ``(components, poller_task)`` — o chamador mantém ``poller_task``
+        viva e chama ``stop_worker`` para o encerramento gracioso.
+    """
+    components = compose_worker(settings, pool)
+
+    # Reconciliações no boot (RN-003 + jobs órfãos).
+    await bootstrap_worker(
+        approval_service=components.approval_service,
+        job_service=components.job_service,
+        orphan_stale_seconds=settings.worker_orphan_stale_seconds,
+    )
+
+    components.scheduler.start()
+    logger.info("worker.started")
+    poller_task: asyncio.Task[None] = asyncio.create_task(components.poller.run())
+    return components, poller_task
+
+
+async def stop_worker(
+    components: WorkerComponents, poller_task: asyncio.Task[None]
+) -> None:
+    """Encerramento gracioso: scheduler, poller e cliente de inferência."""
+    components.scheduler.shutdown(wait=False)
+    components.poller.stop()
+    if not poller_task.done():
+        poller_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await poller_task
+    await components.inference_client.aclose()
+
+
+async def main(settings: Settings | None = None) -> None:
+    """Inicializa o banco, faz o boot do worker e mantém poller+scheduler vivos."""
+    settings = settings or get_settings()
+    configure_logging(settings.log_level)
+    pool = DatabasePool(settings.database_url)
+    await pool.init()
+    try:
+        components, poller_task = await run_worker(settings, pool)
+        try:
+            await poller_task
+        finally:
+            await stop_worker(components, poller_task)
+    finally:
+        await pool.close()
+        logger.info("worker.stopped")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

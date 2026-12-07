@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "<run-id-slug-lowercase-igual-ao-nome-do-arquivo>",
+  "title": "<nome curto e legivel da entrega>",
+  "project": "<nome do diretorio de projeto no workspace>",
+  "createdAt": "<RFC3339, ex.: 2026-01-01T00:00:00Z>",
+  "updatedAt": "<RFC3339>",
+  "artifacts": {
+    "specification": "docs/domains/<dominio>/<feature>/specification.md",
+    "analysis": "docs/domains/<dominio>/<feature>/analysis.md",
+    "implementationPlan": "docs/domains/<dominio>/<feature>/implementation-plan.md",
+    "traceability": "docs/domains/<dominio>/<feature>/traceability.md",
+    "independentReview": "docs/domains/<dominio>/<feature>/reviews/<run-id>-independent-review.md"
+  },
+  "stages": {
+    "specification": { "status": "not_started" },
+    "analysis": { "status": "not_started" },
+    "implementationPlan": { "status": "not_started" },
+    "planValidation": { "status": "not_started" },
+    "implementation": { "status": "not_started" },
+    "testing": { "status": "not_started" },
+    "traceability": { "status": "not_started" },
+    "codeReview": { "status": "not_started" },
+    "deployment": { "status": "not_started" }
+  },
+  "history": [
+    {
+      "at": "<RFC3339>",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "<quem executou a transicao>",
+      "evidence": ["docs/plan/sdd-runs/<run-id>.json"]
+    }
+  ]
+}
