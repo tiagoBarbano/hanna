@@ -231,3 +231,4 @@ orquestrador deve vincular este artefato em `artifacts.independentReview`.
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-07 | Revisão independente pré-PR (Etapa 7): verificação das alegações de entrega, achados F-01..F-08, veredito APROVADO COM RESSALVAS. | SDD Review Agent |
+| 2026-12-07 | Gate `codeReview` aprovado pelo Product Owner (Tiago Ventura) com aprovação explícita na conversa ("aprovo o CodeReview dos dois runs"); evidência: este relatório + commit `3a22fa5` (https://github.com/tiagoBarbano/hanna). Os achados F-01/F-02 permanecem como pré-condição para habilitar `comando_local`/check de GPU; F-03..F-08 seguem como follow-up registrado. | Tiago Ventura |

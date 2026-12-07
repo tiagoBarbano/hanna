@@ -5,7 +5,7 @@
   "title": "Avaliação do escopo bruto do produto HANNA (req.md)",
   "project": "hanna",
   "createdAt": "2026-12-07T01:25:18Z",
-  "updatedAt": "2026-12-07T01:25:35Z",
+  "updatedAt": "2026-12-07T01:25:37Z",
   "artifacts": {
     "specification": "docs/domains/hanna/mvp/specification.md",
     "analysis": "docs/domains/hanna/mvp/analysis.md",
@@ -69,7 +69,12 @@
       ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-07T01:25:37Z",
+      "evidence": [
+        "docs/domains/hanna/mvp/independent-review.md"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -254,6 +259,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "docs/domains/hanna/mvp/traceability.md (matriz completa 15/15 REQ, 5/5 RNF, 9/10 RN + RN-010 justificado, 26/26 AC; check_traceability.py exit 0) e docs/domains/hanna/mvp/checklist.md (DoD com evidencias 2026-12-07); e2e reexecutado apos correcao de comentarios: 11/11"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:36Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T01:25:37Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/mvp/independent-review.md"
       ]
     }
   ]

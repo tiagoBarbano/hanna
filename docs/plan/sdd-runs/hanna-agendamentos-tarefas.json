@@ -5,7 +5,7 @@
   "title": "Agendamentos de tarefas com acesso a APIs externas",
   "project": "hanna",
   "createdAt": "2026-12-07T19:46:14Z",
-  "updatedAt": "2026-12-07T19:46:30Z",
+  "updatedAt": "2026-12-07T19:46:31Z",
   "artifacts": {
     "specification": "docs/domains/hanna/agendamentos-tarefas/specification.md",
     "analysis": "docs/domains/hanna/agendamentos-tarefas/analysis.md",
@@ -68,11 +68,12 @@
       ]
     },
     "codeReview": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-07T19:46:30Z",
+      "status": "approved",
+      "updatedAt": "2026-12-07T19:46:31Z",
       "evidence": [
-        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
-      ]
+        "docs/domains/hanna/agendamentos-tarefas/independent-review.md"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -247,6 +248,16 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T19:46:31Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/agendamentos-tarefas/independent-review.md"
       ]
     }
   ]
