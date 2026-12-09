@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "dashboard-execucoes-postits",
+  "title": "Card Últimas execuções no estilo post-it (refinamento visual)",
+  "project": "hanna",
+  "createdAt": "2026-12-09T18:35:14Z",
+  "updatedAt": "2026-12-09T18:35:31Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/dashboard-execucoes-postits/specification.md",
+    "analysis": "docs/domains/hanna/dashboard-execucoes-postits/analysis.md",
+    "implementationPlan": "docs/domains/hanna/dashboard-execucoes-postits/implementation-plan.md",
+    "checklist": "docs/domains/hanna/dashboard-execucoes-postits/plan-validation.md",
+    "independentReview": "docs/domains/hanna/dashboard-execucoes-postits/independent-review.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "approved",
+      "updatedAt": "2026-12-09T18:35:16Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/specification.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "analysis": {
+      "status": "approved",
+      "updatedAt": "2026-12-09T18:35:19Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/analysis.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "implementationPlan": {
+      "status": "approved",
+      "updatedAt": "2026-12-09T18:35:21Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/implementation-plan.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "planValidation": {
+      "status": "approved",
+      "updatedAt": "2026-12-09T18:35:23Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/plan-validation.md (veredito APROVADO COM RESSALVAS; aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "implementation": {
+      "status": "completed",
+      "updatedAt": "2026-12-09T18:35:25Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/implementation-plan.md (passo único concluído)"
+      ]
+    },
+    "testing": {
+      "status": "completed",
+      "updatedAt": "2026-12-09T18:35:27Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/testing-evidence.md"
+      ]
+    },
+    "traceability": {
+      "status": "completed",
+      "updatedAt": "2026-12-09T18:35:29Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/traceability.md"
+      ]
+    },
+    "codeReview": {
+      "status": "approved",
+      "updatedAt": "2026-12-09T18:35:31Z",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/independent-review.md (veredito APROVADO COM RESSALVAS; R-01 corrigido e re-medido 7,49-14,33:1; aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-09T18:35:14Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'dashboard-execucoes-postits'"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:15Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:16Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/specification.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:17Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:18Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:19Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/analysis.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:20Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:21Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/implementation-plan.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:22Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:23Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/plan-validation.md (veredito APROVADO COM RESSALVAS; aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:24Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:25Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/implementation-plan.md (passo único concluído)"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:26Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:27Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/testing-evidence.md"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:28Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:29Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/traceability.md"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:30Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T18:35:31Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/dashboard-execucoes-postits/independent-review.md (veredito APROVADO COM RESSALVAS; R-01 corrigido e re-medido 7,49-14,33:1; aprovação explícita na conversa, 2026-12-09)"
+      ]
+    }
+  ]
+}

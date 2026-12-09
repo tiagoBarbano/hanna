@@ -171,6 +171,9 @@ export function DashboardView() {
         </DashboardSection>
 
         {/* SDD: REQ-028, REQ-029 (dashboard-ultima-execucao) */}
+        {/* SDD: REQ-030, REQ-031, REQ-032, RNF-008, AC-044, AC-045, AC-046
+            (dashboard-execucoes-postits — estilo post-it, sem mudança de
+            contrato/dados; contraste AA com texto escuro sobre pastel) */}
         <DashboardSection
           id="recent-runs-heading"
           title="Últimas execuções"
@@ -178,32 +181,40 @@ export function DashboardView() {
           loading={loading}
           empty="Nenhuma execução concluída ainda."
         >
-          {data?.recent_schedule_runs.map((run) => (
-            <li key={run.id}>
-              <button
-                type="button"
-                onClick={() => router.push("/schedules")}
-                className="flex w-full items-center gap-3 rounded-lg bg-muted/50 px-3 py-2 text-left transition-colors hover:bg-muted"
-                data-testid="recent-schedule-run"
-              >
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info">
-                  <PlayCircle className="size-3.5" aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">
-                    {run.schedule_title}
-                  </p>
-                  <p
-                    className="truncate text-xs text-muted-foreground"
-                    title={run.summary}
-                  >
-                    {run.summary || "Resumo indisponível"} •{" "}
-                    {formatDateTime(run.finished_at)}
-                  </p>
-                </div>
-              </button>
-            </li>
-          ))}
+          {data?.recent_schedule_runs.map((run, index) => {
+            const style = POST_IT_STYLES[index % POST_IT_STYLES.length];
+            return (
+              <li key={run.id}>
+                <button
+                  type="button"
+                  onClick={() => router.push("/schedules")}
+                  className={`relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left shadow-sm transition-transform hover:rotate-0 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:rotate-0 ${style.bg} ${style.rotate}`}
+                  data-testid="recent-schedule-run"
+                >
+                  {/* Fita adesiva decorativa (REQ-030). */}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1.5 left-1/2 h-3 w-10 -translate-x-1/2 rotate-[-1deg] rounded-sm bg-white/40 shadow-sm"
+                  />
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/50 text-slate-700">
+                    <PlayCircle className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-slate-900">
+                      {run.schedule_title}
+                    </p>
+                    <p
+                      className="truncate text-xs text-slate-700"
+                      title={run.summary}
+                    >
+                      {run.summary || "Resumo indisponível"} •{" "}
+                      {formatDateTime(run.finished_at)}
+                    </p>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
         </DashboardSection>
       </div>
     </div>
@@ -223,6 +234,21 @@ function formatDateTime(value: string): string {
     minute: "2-digit",
   }).format(date);
 }
+
+/**
+ * Paleta e rotações determinísticas dos post-its (REQ-030/AC-046):
+ * ciclo por índice (`i % 4`), sem aleatoriedade em render. Rotações
+ * ≤ 2° para não prejudicar leitura/foco (REQ-032).
+ *
+ * Ajuste visual do PO (2026-12-09): tons `*-200` em vez de `*-100`
+ * (pastel anterior considerado muito claro).
+ */
+const POST_IT_STYLES = [
+  { bg: "bg-amber-200", rotate: "rotate-[-2deg]" },
+  { bg: "bg-pink-200", rotate: "rotate-[1.5deg]" },
+  { bg: "bg-sky-200", rotate: "rotate-[-1deg]" },
+  { bg: "bg-emerald-200", rotate: "rotate-[2deg]" },
+] as const;
 
 export interface DashboardSectionProps {
   id: string;
