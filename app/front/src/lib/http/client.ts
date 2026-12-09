@@ -8,12 +8,17 @@ import { z } from "zod";
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string;
+  /** Código estável do erro de domínio do backend (`error` no corpo);
+   *  `null` quando ausente (ex.: erro de validação do framework).
+   *  SDD: REQ-027 (feedback de erros de validação na UI — sites-permitidos). */
+  readonly code: string | null;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, code: string | null = null) {
     super(`API ${status}: ${detail}`);
     this.name = "ApiError";
     this.status = status;
     this.detail = detail;
+    this.code = code;
   }
 }
 
@@ -36,20 +41,25 @@ export function createApiClient(options: ApiClientOptions) {
     });
     if (!response.ok) {
       let detail = response.statusText;
+      let code: string | null = null;
       try {
         const body: unknown = await response.json();
-        if (
-          typeof body === "object" &&
-          body !== null &&
-          "detail" in body &&
-          typeof (body as { detail: unknown }).detail === "string"
-        ) {
-          detail = (body as { detail: string }).detail;
+        if (typeof body === "object" && body !== null) {
+          const record = body as Record<string, unknown>;
+          if (typeof record["detail"] === "string") {
+            detail = record["detail"];
+          } else if (typeof record["message"] === "string") {
+            // Erros de domínio do backend: {"error": code, "message": …}
+            detail = record["message"];
+          }
+          if (typeof record["error"] === "string") {
+            code = record["error"];
+          }
         }
       } catch {
         // corpo não-JSON: mantém statusText
       }
-      throw new ApiError(response.status, detail);
+      throw new ApiError(response.status, detail, code);
     }
     if (response.status === 204) {
       return undefined as T;

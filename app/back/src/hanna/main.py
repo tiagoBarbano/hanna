@@ -44,6 +44,12 @@ from hanna.features.conversations.service import ConversationService
 from hanna.features.dashboard.repository import DashboardRepository
 from hanna.features.dashboard.router import router as dashboard_router
 from hanna.features.dashboard.service import DashboardService
+from hanna.features.external_sites.repository import (
+    ExternalSiteRepository,
+    RepositorySiteResolver,
+)
+from hanna.features.external_sites.router import router as external_sites_router
+from hanna.features.external_sites.service import ExternalSiteService
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
 from hanna.features.memory.repository import MemoryRepository
@@ -226,6 +232,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Ponto único de divulgação de dados externos (passo 12).
     # SDD: RNF-004, RN-009, AC-020, AC-026
     # SDD: REQ-018, RN-011, AC-028, AC-029 (fetch_json — provedores fechados)
+    # SDD: REQ-025, RN-016, RN-017, RNF-005 (provider "site" + allowlist)
+    external_sites_repository = ExternalSiteRepository(pool)
+    external_site_service = ExternalSiteService(pool, external_sites_repository)
     external_providers: dict[str, ProviderSpec] = {
         "coingecko": coingecko_provider(settings.coingecko_base_url)
     }
@@ -234,6 +243,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audit_repository,
         event_bus=event_bus,
         providers=external_providers,
+        site_resolver=RepositorySiteResolver(external_sites_repository),
         limits=ExternalFetchLimits(
             timeout_seconds=settings.external_timeout_seconds,
             connect_timeout_seconds=settings.external_connect_timeout_seconds,
@@ -257,6 +267,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         default_timezone=settings.schedules_default_timezone,
         commands_enabled=settings.schedules_commands_enabled,
         catchup_max_occurrences=settings.schedules_catchup_max_occurrences,
+        sites=external_sites_repository,
     )
 
     # Conversas, memória e chat (passo 7 — REQ-002..006).
@@ -318,6 +329,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.proactivity_service = proactivity_service
     app.state.dashboard_service = dashboard_service
     app.state.external_gateway = external_gateway
+    app.state.external_site_service = external_site_service
     app.state.schedule_service = schedule_service
     app.state.job_service = job_service
     app.state.embedding_client = embedding_client
@@ -366,6 +378,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notifications_router, prefix="/api/v1")
     app.include_router(dashboard_router, prefix="/api/v1")
     app.include_router(schedules_router, prefix="/api/v1")
+    app.include_router(external_sites_router, prefix="/api/v1")
 
     @app.get(
         "/api/v1/health",

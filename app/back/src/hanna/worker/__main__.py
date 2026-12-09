@@ -38,6 +38,10 @@ from hanna.features.conversations.service import (
     ASSISTANT_TURN_JOB_KIND,
     ConversationService,
 )
+from hanna.features.external_sites.repository import (
+    ExternalSiteRepository,
+    RepositorySiteResolver,
+)
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
 from hanna.features.memory.repository import MemoryRepository
@@ -163,8 +167,10 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
     # runner do job ``schedule_run`` e varredura opcional (opt-in via
     # ``HANNA_SCHEDULES_ENABLED``).
     # SDD: REQ-016, REQ-017, RN-012, AC-027
+    # SDD: REQ-025 (provider "site" — allowlist no gateway do worker)
     schedules_repository = ScheduleRepository(pool)
     schedule_runs_repository = ScheduleRunRepository(pool)
+    external_sites_repository = ExternalSiteRepository(pool)
     schedule_service = ScheduleService(
         pool,
         schedules_repository,
@@ -174,6 +180,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         default_timezone=settings.schedules_default_timezone,
         commands_enabled=settings.schedules_commands_enabled,
         catchup_max_occurrences=settings.schedules_catchup_max_occurrences,
+        sites=external_sites_repository,
     )
     providers: dict[str, ProviderSpec] = {
         "coingecko": coingecko_provider(settings.coingecko_base_url)
@@ -184,6 +191,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
             ExternalDataPolicy(enabled=settings.external_enabled),
             audit_repository,
             providers=providers,
+            site_resolver=RepositorySiteResolver(external_sites_repository),
             limits=ExternalFetchLimits(
                 timeout_seconds=settings.external_timeout_seconds,
                 connect_timeout_seconds=settings.external_connect_timeout_seconds,

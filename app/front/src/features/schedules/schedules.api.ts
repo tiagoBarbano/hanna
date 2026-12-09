@@ -7,6 +7,8 @@ import { createApiClient } from "@/lib/http/client";
  * models.py`). REQ-016..021: criação autenticada, cron com timezone,
  * estados ATIVO/PAUSADO/CANCELADO, execuções rastreáveis e acesso externo
  * opt-in por agendamento.
+ *
+ * SDD: REQ-025, REQ-026 (provider "site" — sites-permitidos, V012).
  */
 
 export const scheduleTaskKindSchema = z.enum(["analise_local", "comando_local"]);
@@ -19,8 +21,9 @@ export const scheduleRunStatusSchema = z.enum([
   "CANCELADA",
 ]);
 
-/** Provedores externos declaráveis (registro fechado — V-03). */
-export const externalProviderSchema = z.enum(["coingecko"]);
+/** Provedores externos declaráveis (registro fechado — V-03).
+ *  "site" adicionado pela V012 (REQ-025 — R-06: coordenado com dto Python + CHECK). */
+export const externalProviderSchema = z.enum(["coingecko", "site"]);
 
 export const scheduleResponseSchema = z.object({
   id: z.string(),

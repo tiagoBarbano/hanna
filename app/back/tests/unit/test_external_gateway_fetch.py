@@ -1,13 +1,21 @@
-"""Testes do ``ExternalDataGateway.fetch_json`` (plano §7.2 — passo 5).
+"""Testes do ``ExternalDataGateway.fetch_json`` (plano §7.2).
 
 Cobre opt-in duplo (AC-029), divulgação antes/depois (AC-028/AC-020),
-registro fechado de provedores (V-03) e limites de rede (timeout, teto de
-resposta, rate limit, retry em 429/5xx) com transporte HTTP mockado.
+registro fechado de provedores (V-03), limites de rede (timeout, teto de
+resposta, rate limit, retry em 429/5xx) e o caminho da **allowlist de
+sites permitidos** (provider ``site``): ordem defensiva de bloqueios,
+revalidação SSRF pré-GET com DNS mockado e divulgação sem corpo — com
+transporte HTTP mockado e seam de DNS determinístico; nunca rede real.
 
 SDD: REQ-018, RN-011, AC-028, AC-029; RNF-004 (herdados)
+SDD: REQ-025, REQ-026, REQ-027, RN-016, RN-017, RNF-005,
+     AC-037, AC-038, AC-039
 """
 
+import ipaddress
+import json
 from typing import Any
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -16,16 +24,22 @@ from hanna.features.activities.repository import AuditLogRepository
 from hanna.integrations.external import (
     AUDIT_ACTION_EXTERNAL_BLOCKED,
     AUDIT_ACTION_EXTERNAL_USED,
+    BLOCK_REASON_NO_OPT_IN,
+    BLOCK_REASON_SITE_DISABLED,
+    BLOCK_REASON_SITE_NOT_FOUND,
+    BLOCK_REASON_SSRF_BLOCKED,
     EXTERNAL_USED_EVENT,
     ExternalDataGateway,
     ExternalDataPolicy,
     ExternalFetchError,
     ExternalFetchLimits,
     ExternalTransmissionBlockedError,
+    SiteRecord,
 )
 from hanna.integrations.providers import ProviderSpec
 from hanna.integrations.providers.coingecko import coingecko_provider
 from hanna.shared.events import InProcessEventBus
+from tests.fixtures.fakes import FakeHostResolver
 
 PROVIDERS = {"coingecko": coingecko_provider("https://api.test/v3")}
 LIMITS = ExternalFetchLimits(min_request_interval_seconds=0.0)
@@ -51,6 +65,18 @@ class RecordingAudit(AuditLogRepository):  # type: ignore[misc]
         )
 
 
+class FakeSiteResolver:
+    """Lookup da allowlist em memória (seam ``SiteResolver`` do gateway)."""
+
+    def __init__(self, sites: dict[UUID, SiteRecord] | None = None) -> None:
+        self._sites = sites or {}
+        self.calls: list[UUID] = []
+
+    async def get(self, site_id: UUID) -> SiteRecord | None:
+        self.calls.append(site_id)
+        return self._sites.get(site_id)
+
+
 def _gateway(
     *,
     enabled: bool,
@@ -58,6 +84,8 @@ def _gateway(
     audit: RecordingAudit | None = None,
     event_bus: InProcessEventBus | None = None,
     limits: ExternalFetchLimits = LIMITS,
+    site_resolver: FakeSiteResolver | None = None,
+    host_resolver: FakeHostResolver | None = None,
 ) -> tuple[ExternalDataGateway, RecordingAudit]:
     audit = audit or RecordingAudit()
     gateway = ExternalDataGateway(
@@ -67,8 +95,29 @@ def _gateway(
         providers=PROVIDERS,
         limits=limits,
         transport=transport,
+        site_resolver=site_resolver,
+        host_resolver=host_resolver,
     )
     return gateway, audit
+
+
+def _no_network() -> httpx.MockTransport:
+    """Transporte que falha se qualquer requisição de rede ocorrer."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        msg = "nenhuma requisição de rede deveria ocorrer"
+        raise AssertionError(msg)
+
+    return httpx.MockTransport(handler)
+
+
+def _blocked_reason(audit: RecordingAudit) -> str | None:
+    """Motivo do primeiro bloqueio auditado (ou ``None``)."""
+    for record in audit.records:
+        if record["action"] == AUDIT_ACTION_EXTERNAL_BLOCKED:
+            reason = record["payload"].get("reason")
+            return str(reason) if reason is not None else None
+    return None
 
 
 class TestFetchJsonOptIn:
@@ -144,6 +193,15 @@ class TestFetchJsonOptIn:
             if record["action"] == AUDIT_ACTION_EXTERNAL_USED
         ]
         assert phases == ["request", "response"]
+        # RN-017/S-02: a fase de resposta registra o comprimento da
+        # resposta (sem o corpo).
+        response_record = next(
+            record
+            for record in audit.records
+            if record["action"] == AUDIT_ACTION_EXTERNAL_USED
+            and record["payload"]["phase"] == "response"
+        )
+        assert response_record["payload"]["response_bytes"] > 0
         assert len(events) == 2
 
 
@@ -217,3 +275,195 @@ class TestProviderRegistry:
     def test_coingecko_default_is_https(self) -> None:
         spec = coingecko_provider()
         assert spec.base_url.startswith("https://")
+
+
+# ------------------------------------------------- allowlist de sites (V012)
+
+SITE_ID = uuid4()
+SITE_URL = "https://93.184.216.34/data"
+PUBLIC_IP = ipaddress.ip_address("93.184.216.34")
+
+
+def _site(
+    site_id: UUID = SITE_ID, *, url: str = SITE_URL, enabled: bool = True
+) -> SiteRecord:
+    return SiteRecord(id=site_id, name="Preços", url=url, enabled=enabled)
+
+
+class TestFetchJsonSiteAllowlist:
+    """Caminho ``site`` — allowlist do usuário (REQ-025..027, plano §4.3)."""
+
+    # SDD: RN-016, AC-039 (política antes de qualquer lookup)
+    async def test_site_blocked_without_opt_in(self) -> None:
+        """Sem opt-in: bloqueio ``no_explicit_opt_in`` sem lookup nem rede."""
+        resolver = FakeSiteResolver({SITE_ID: _site()})
+        gateway, audit = _gateway(
+            enabled=False,
+            transport=_no_network(),
+            site_resolver=resolver,
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_json("site", {"site_id": str(SITE_ID)})
+        assert exc_info.value.details["reason"] == BLOCK_REASON_NO_OPT_IN
+        assert _blocked_reason(audit) == BLOCK_REASON_NO_OPT_IN
+        assert resolver.calls == []  # nenhum acesso ao banco
+
+    # SDD: REQ-026, AC-039
+    @pytest.mark.parametrize(
+        "params",
+        [{}, {"site_id": None}, {"site_id": "não-é-uuid"}, {"site_id": 42}],
+    )
+    async def test_site_missing_or_invalid_id_blocked(
+        self, params: dict[str, Any]
+    ) -> None:
+        """``site_id`` ausente/inválido → ``site_not_found`` sem rede."""
+        resolver = FakeSiteResolver({SITE_ID: _site()})
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=_no_network(),
+            site_resolver=resolver,
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_json("site", params)
+        assert exc_info.value.details["reason"] == BLOCK_REASON_SITE_NOT_FOUND
+        assert _blocked_reason(audit) == BLOCK_REASON_SITE_NOT_FOUND
+        assert resolver.calls == []  # lookup só com id válido
+
+    # SDD: REQ-026, AC-039
+    async def test_site_not_in_allowlist_blocked(self) -> None:
+        """Site inexistente na allowlist → ``site_not_found`` sem rede."""
+        resolver = FakeSiteResolver()  # allowlist vazia
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=_no_network(),
+            site_resolver=resolver,
+        )
+        with pytest.raises(ExternalTransmissionBlockedError):
+            await gateway.fetch_json("site", {"site_id": str(SITE_ID)})
+        assert _blocked_reason(audit) == BLOCK_REASON_SITE_NOT_FOUND
+        assert resolver.calls == [SITE_ID]
+
+    # SDD: REQ-026 (RN-016 — site desativado não é consultado)
+    async def test_disabled_site_blocked(self) -> None:
+        """Site ``enabled=false`` → ``site_disabled`` sem rede."""
+        resolver = FakeSiteResolver({SITE_ID: _site(enabled=False)})
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=_no_network(),
+            site_resolver=resolver,
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_json("site", {"site_id": str(SITE_ID)})
+        assert exc_info.value.details["reason"] == BLOCK_REASON_SITE_DISABLED
+        assert _blocked_reason(audit) == BLOCK_REASON_SITE_DISABLED
+
+    # SDD: RNF-005, AC-039 (revalidação SSRF pré-GET — Q-T01)
+    async def test_ssrf_blocked_before_get(self) -> None:
+        """URL do site resolvendo para IP privado → ``ssrf_blocked`` sem GET."""
+        resolver = FakeSiteResolver({SITE_ID: _site(url="https://internal.test/data")})
+        host_resolver = FakeHostResolver(default=[ipaddress.ip_address("127.0.0.1")])
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=_no_network(),
+            site_resolver=resolver,
+            host_resolver=host_resolver,
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_json("site", {"site_id": str(SITE_ID)})
+        assert exc_info.value.details["reason"] == BLOCK_REASON_SSRF_BLOCKED
+        blocked = [
+            record
+            for record in audit.records
+            if record["action"] == AUDIT_ACTION_EXTERNAL_BLOCKED
+        ]
+        assert len(blocked) == 1
+        assert blocked[0]["payload"]["ssrf_code"] == "forbidden_host"
+        assert host_resolver.calls == ["internal.test"]
+
+    # SDD: REQ-025, REQ-027, AC-037 (divulgação sem corpo — RN-017/Q-T07)
+    async def test_success_discloses_request_and_response_without_body(
+        self,
+    ) -> None:
+        """Sucesso: divulgação ANTES/DEPOIS com ``site_id``+URL, sem corpo."""
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(
+                200,
+                json={"secret_payload": "nao-divulgado"},
+                request=request,
+            )
+
+        resolver = FakeSiteResolver({SITE_ID: _site()})
+        host_resolver = FakeHostResolver(
+            addresses={"93.184.216.34": [PUBLIC_IP]}, default=[PUBLIC_IP]
+        )
+        event_bus = InProcessEventBus()
+        events: list[dict[str, Any]] = []
+
+        async def capture(event: object) -> None:
+            assert isinstance(event, dict)
+            events.append(event)
+
+        event_bus.subscribe(EXTERNAL_USED_EVENT, capture)
+
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=httpx.MockTransport(handler),
+            event_bus=event_bus,
+            site_resolver=resolver,
+            host_resolver=host_resolver,
+        )
+        data = await gateway.fetch_json("site", {"site_id": str(SITE_ID)})
+
+        assert data == {"secret_payload": "nao-divulgado"}
+        assert len(seen) == 1
+        assert str(seen[0].url) == SITE_URL
+
+        used = [
+            record
+            for record in audit.records
+            if record["action"] == AUDIT_ACTION_EXTERNAL_USED
+        ]
+        assert [record["payload"]["phase"] for record in used] == [
+            "request",
+            "response",
+        ]
+        # Divulgação carrega site_id + URL normalizada, nunca o corpo.
+        for record in used:
+            payload = record["payload"]
+            assert payload["provider"] == "site"
+            assert payload["site_id"] == str(SITE_ID)
+            assert payload["url"] == SITE_URL
+            assert "secret_payload" not in json.dumps(payload)
+        # Evento com o mesmo conteúdo mínimo (destination + phase).
+        assert len(events) == 2
+        assert {event["phase"] for event in events} == {"request", "response"}
+        assert all("secret_payload" not in json.dumps(event) for event in events)
+
+    # SDD: Q-T02 (redirects nunca seguidos — sem "redirect para alvo privado")
+    async def test_redirect_response_is_not_followed(self) -> None:
+        """3xx com ``Location`` privado não é seguido; falha sem egress."""
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(
+                302,
+                headers={"Location": "http://169.254.169.254/latest/"},
+                request=request,
+            )
+
+        resolver = FakeSiteResolver({SITE_ID: _site()})
+        gateway, _ = _gateway(
+            enabled=True,
+            transport=httpx.MockTransport(handler),
+            site_resolver=resolver,
+            host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
+        )
+        with pytest.raises(ExternalFetchError):
+            await gateway.fetch_json("site", {"site_id": str(SITE_ID)})
+        # Nenhuma segunda requisição ao alvo do redirect.
+        assert len(seen) == 1
+        assert str(seen[0].url) == SITE_URL

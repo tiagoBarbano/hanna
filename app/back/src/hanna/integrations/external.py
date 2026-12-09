@@ -9,25 +9,42 @@ Regras aprovadas:
   registrada em ``audit_logs`` (``ExternalDataUsed``) e emitida como
   evento ``ExternalDataUsed`` no barramento in-process.
 
-O gateway não possui cliente HTTP: no MVP não existe serviço externo
-implementado (plano §4.7 — "interface sem implementação de serviço
-externo"); a "transmissão" é o registro auditável da decisão. Qualquer
-integração futura passa por este mesmo ponto.
+O gateway concentra dois caminhos de consulta somente-leitura:
+
+- provedores do **registro fechado** (``ProviderSpec`` — ex.: CoinGecko,
+  QO-009);
+- **sites permitidos** pelo usuário (allowlist ``external_sites``, V012):
+  ``provider="site"`` resolve ``site_id`` via ``site_resolver`` injetado,
+  exige site ativo (RN-016) e revalida SSRF do IP resolvido imediatamente
+  antes do GET (RNF-005).
+
+Qualquer integração futura passa por este mesmo ponto; a divulgação
+(divulgação obrigatória RNF-004/AC-020) nunca inclui corpo de resposta
+(RN-017).
 """
 
 # SDD: RNF-004, RN-009, AC-020, AC-026
 # SDD: REQ-018, RN-011, AC-028, AC-029 (fetch_json — agendamentos)
+# SDD: REQ-025, REQ-026, REQ-027, RN-016, RN-017, RNF-005, AC-037, AC-038, AC-039
 import asyncio
 import json
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NoReturn, Protocol
+from uuid import UUID
 
 import httpx
 
 from hanna.features.activities.repository import AuditLogRepository
 from hanna.integrations.providers import ProviderSpec
+from hanna.integrations.ssrf import (
+    HostResolver,
+    SsrfValidationError,
+    assert_public_addresses,
+    normalize_url,
+    system_host_resolver,
+)
 from hanna.shared.events import InProcessEventBus
 from hanna.shared.exceptions import DomainError
 from hanna.shared.logging import get_logger
@@ -43,6 +60,17 @@ AUDIT_ACTION_EXTERNAL_BLOCKED = "ExternalDataBlocked"
 
 #: Statuses que motivam retry limitado do fetch externo (plano §4.3).
 _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
+
+#: Nome do provedor da allowlist de sites permitidos (REQ-025 — registro
+#: fechado: apenas provedores do registro e o caminho ``site``).
+SITE_PROVIDER = "site"
+
+#: Motivos de bloqueio auditado do caminho ``site`` (REQ-026/AC-039, Q-T07).
+BLOCK_REASON_NO_OPT_IN = "no_explicit_opt_in"
+BLOCK_REASON_UNKNOWN_PROVIDER = "unknown_provider"
+BLOCK_REASON_SITE_NOT_FOUND = "site_not_found"
+BLOCK_REASON_SITE_DISABLED = "site_disabled"
+BLOCK_REASON_SSRF_BLOCKED = "ssrf_blocked"
 
 
 @dataclass(frozen=True)
@@ -76,16 +104,42 @@ class ExternalDataPolicy:
     enabled: bool = False
 
 
+@dataclass(frozen=True)
+class SiteRecord:
+    """Registro de site permitido resolvido pelo gateway (REQ-025).
+
+    Superfície mínima consumida pelo fetch — nunca expõe ``user_id``.
+    """
+
+    id: UUID
+    name: str
+    url: str
+    enabled: bool
+
+
+class SiteResolver(Protocol):
+    """Seam de lookup da allowlist (plano §4.3).
+
+    O repositório concreto é adaptado na composição (``main.py`` e
+    ``worker/__main__.py``); o protocolo vive aqui para evitar import
+    cíclico de features em ``integrations``.
+    """
+
+    async def get(self, site_id: UUID) -> SiteRecord | None:
+        """Registro do site pelo ``site_id`` (``None`` se inexistente)."""
+        ...
+
+
 class ExternalTransmissionBlockedError(DomainError):
-    """Envio externo bloqueado: sem opt-in ou sem declaração ``external``."""
+    """Envio externo bloqueado: sem opt-in, destino inválido ou SSRF."""
 
     status_code = 403
 
-    def __init__(self, destination: str) -> None:
+    def __init__(self, destination: str, reason: str = "no_explicit_opt_in") -> None:
         super().__init__(
             "External transmission is disabled by default (RN-009)",
             code="external_transmission_blocked",
-            details={"destination": destination},
+            details={"destination": destination, "reason": reason},
         )
 
 
@@ -108,6 +162,8 @@ class ExternalDataGateway:
         providers: Mapping[str, ProviderSpec] | None = None,
         limits: ExternalFetchLimits | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
+        site_resolver: SiteResolver | None = None,
+        host_resolver: HostResolver | None = None,
     ) -> None:
         self._policy = policy
         self._audit = audit_repository
@@ -115,6 +171,10 @@ class ExternalDataGateway:
         self._providers: Mapping[str, ProviderSpec] = providers or {}
         self._limits = limits or ExternalFetchLimits()
         self._transport = transport
+        #: Seam de lookup da allowlist (composição adapta o repositório).
+        self._site_resolver = site_resolver
+        #: Seam de DNS para a revalidação SSRF pré-GET (RNF-005/Q-T01).
+        self._host_resolver: HostResolver = host_resolver or system_host_resolver
         #: Rate limit por host (intervalo mínimo entre requisições).
         self._last_request_at: dict[str, float] = {}
         self._host_lock = asyncio.Lock()
@@ -170,26 +230,40 @@ class ExternalDataGateway:
         retry limitado em 429/5xx.
 
         Raises:
-            ExternalTransmissionBlockedError: sem opt-in ou provedor
-                desconhecido (registro fechado — nada sai sem declaração).
+            ExternalTransmissionBlockedError: sem opt-in, provedor
+                desconhecido (registro fechado — nada sai sem declaração),
+                ``site_id`` ausente/inexistente, site desativado ou SSRF
+                (caminho ``site`` — REQ-026/AC-039).
             ExternalFetchError: falha de rede/resposta após tentativas.
         """
+        params = params or {}
+        # 1. Política ANTES de qualquer lookup (RN-016/AC-029): sem opt-in
+        # não há rede nem consulta ao banco.
+        if not self._policy.enabled:
+            await self._block(
+                target=provider,
+                reason=BLOCK_REASON_NO_OPT_IN,
+                payload={"reason": BLOCK_REASON_NO_OPT_IN, "provider": provider},
+            )
+
+        # 2. Caminho da allowlist de sites permitidos (REQ-025).
+        if provider == SITE_PROVIDER:
+            return await self._fetch_site(params)
+
+        # 3. Provedores do registro fechado mantêm o comportamento vigente
+        # (V-03): fora do registro, bloqueio sem rede.
         spec = self._providers.get(provider)
-        destination = spec.base_url if spec is not None else provider
-        if spec is None or not self._policy.enabled:
-            reason = "unknown_provider" if spec is None else "no_explicit_opt_in"
-            await self._audit.record(
-                actor="system",
-                action=AUDIT_ACTION_EXTERNAL_BLOCKED,
-                target=destination,
-                payload={"reason": reason, "provider": provider},
+        if spec is None:
+            await self._block(
+                target=provider,
+                reason=BLOCK_REASON_UNKNOWN_PROVIDER,
+                payload={
+                    "reason": BLOCK_REASON_UNKNOWN_PROVIDER,
+                    "provider": provider,
+                },
             )
-            logger.warning(
-                "external_transmission_blocked",
-                destination=destination,
-                provider=provider,
-            )
-            raise ExternalTransmissionBlockedError(destination)
+
+        destination = spec.base_url
 
         # Divulgação obrigatória ANTES da requisição (AC-020/AC-028).
         await self._audit.record(
@@ -211,9 +285,12 @@ class ExternalDataGateway:
 
         path, query = spec.build_url(params or {})
         url = f"{spec.base_url}{path}"
-        payload = await self._fetch_with_limits(url, query, provider=provider)
+        payload, response_bytes = await self._fetch_with_limits(
+            url, query, provider=provider
+        )
 
-        # Resultado registrado DEPOIS da resposta (nunca segredos).
+        # Resultado registrado DEPOIS da resposta (nunca segredos); o
+        # comprimento da resposta é registrado sem o corpo (RN-017/S-02).
         await self._audit.record(
             actor="system",
             action=AUDIT_ACTION_EXTERNAL_USED,
@@ -222,19 +299,181 @@ class ExternalDataGateway:
                 "provider": provider,
                 "phase": "response",
                 "status": "ok",
+                "response_bytes": response_bytes,
             },
         )
         if self._event_bus is not None:
             await self._event_bus.publish(
                 EXTERNAL_USED_EVENT,
-                {"destination": destination, "provider": provider, "phase": "response"},
+                {
+                    "destination": destination,
+                    "provider": provider,
+                    "phase": "response",
+                    "response_bytes": response_bytes,
+                },
+            )
+        return payload
+
+    async def _block(
+        self, *, target: str, reason: str, payload: dict[str, Any]
+    ) -> NoReturn:
+        """Registra bloqueio auditado e levanta o erro 403 — sem rede.
+
+        Raises:
+            ExternalTransmissionBlockedError: sempre; o motivo fica em
+                ``details["reason"]`` e no payload auditado (Q-T07).
+        """
+        await self._audit.record(
+            actor="system",
+            action=AUDIT_ACTION_EXTERNAL_BLOCKED,
+            target=target,
+            payload=payload,
+        )
+        logger.warning(
+            "external_transmission_blocked",
+            target=target,
+            reason=reason,
+        )
+        raise ExternalTransmissionBlockedError(target, reason)
+
+    async def _fetch_site(self, params: dict[str, Any]) -> object:
+        """Fetch da allowlist de sites permitidos (REQ-025..027).
+
+        Ordem defensiva (plano §4.3): ``site_id`` ausente/inválido,
+        lookup da allowlist, estado ``enabled`` e revalidação SSRF do IP
+        imediatamente antes do GET (RNF-005/Q-T01) — todos os bloqueios
+        auditados **sem rede**. Divulgação com ``site_id`` + URL
+        normalizada, nunca corpo de resposta (RN-017/Q-T07).
+        """
+        raw_site_id = params.get("site_id")
+        site_id: UUID | None = None
+        if isinstance(raw_site_id, str):
+            try:
+                site_id = UUID(raw_site_id)
+            except ValueError:
+                site_id = None
+        if site_id is None or self._site_resolver is None:
+            await self._block(
+                target=SITE_PROVIDER,
+                reason=BLOCK_REASON_SITE_NOT_FOUND,
+                payload={
+                    "reason": BLOCK_REASON_SITE_NOT_FOUND,
+                    "provider": SITE_PROVIDER,
+                    "site_id": raw_site_id if isinstance(raw_site_id, str) else None,
+                },
+            )
+
+        site = await self._site_resolver.get(site_id)
+        if site is None:
+            await self._block(
+                target=SITE_PROVIDER,
+                reason=BLOCK_REASON_SITE_NOT_FOUND,
+                payload={
+                    "reason": BLOCK_REASON_SITE_NOT_FOUND,
+                    "provider": SITE_PROVIDER,
+                    "site_id": str(site_id),
+                },
+            )
+        if not site.enabled:
+            await self._block(
+                target=site.url,
+                reason=BLOCK_REASON_SITE_DISABLED,
+                payload={
+                    "reason": BLOCK_REASON_SITE_DISABLED,
+                    "provider": SITE_PROVIDER,
+                    "site_id": str(site_id),
+                    "url": site.url,
+                },
+            )
+
+        # Revalidação SSRF imediatamente antes do GET (RNF-005/Q-T01);
+        # a URL já validada no cadastro é tratada como não confiável.
+        target = site.url
+        try:
+            normalized = normalize_url(site.url)
+            target = normalized.url
+            await assert_public_addresses(self._host_resolver, normalized.host)
+        except SsrfValidationError as exc:
+            await self._block(
+                target=target,
+                reason=BLOCK_REASON_SSRF_BLOCKED,
+                payload={
+                    "reason": BLOCK_REASON_SSRF_BLOCKED,
+                    "provider": SITE_PROVIDER,
+                    "site_id": str(site_id),
+                    "url": site.url,
+                    "ssrf_code": exc.code,
+                },
+            )
+
+        # Divulgação ANTES da requisição (AC-020/AC-037) — sem corpo (RN-017).
+        await self._audit.record(
+            actor="system",
+            action=AUDIT_ACTION_EXTERNAL_USED,
+            target=normalized.url,
+            payload={
+                "provider": SITE_PROVIDER,
+                "site_id": str(site_id),
+                "url": normalized.url,
+                "phase": "request",
+            },
+        )
+        if self._event_bus is not None:
+            await self._event_bus.publish(
+                EXTERNAL_USED_EVENT,
+                {
+                    "destination": normalized.url,
+                    "provider": SITE_PROVIDER,
+                    "site_id": str(site_id),
+                    "phase": "request",
+                },
+            )
+        logger.info(
+            "external_fetch_request", provider=SITE_PROVIDER, site_id=str(site_id)
+        )
+
+        payload, response_bytes = await self._fetch_with_limits(
+            normalized.url, {}, provider=SITE_PROVIDER
+        )
+
+        # Resultado registrado DEPOIS da resposta — sem corpo (RN-017);
+        # o comprimento da resposta é registrado (RN-017/S-02).
+        await self._audit.record(
+            actor="system",
+            action=AUDIT_ACTION_EXTERNAL_USED,
+            target=normalized.url,
+            payload={
+                "provider": SITE_PROVIDER,
+                "site_id": str(site_id),
+                "url": normalized.url,
+                "phase": "response",
+                "status": "ok",
+                "response_bytes": response_bytes,
+            },
+        )
+        if self._event_bus is not None:
+            await self._event_bus.publish(
+                EXTERNAL_USED_EVENT,
+                {
+                    "destination": normalized.url,
+                    "provider": SITE_PROVIDER,
+                    "site_id": str(site_id),
+                    "phase": "response",
+                    "response_bytes": response_bytes,
+                },
             )
         return payload
 
     async def _fetch_with_limits(
         self, url: str, query: dict[str, str], *, provider: str
-    ) -> object:
-        """Executa o GET com rate limit, retry limitado e teto de bytes."""
+    ) -> tuple[object, int]:
+        """Executa o GET com rate limit, retry limitado e teto de bytes.
+
+        Returns:
+            ``(payload, response_bytes)`` — o comprimento da resposta em
+            bytes é devolvido para registro na divulgação (RN-017/S-02),
+            sem expor o corpo.
+        """
         limits = self._limits
         host = httpx.URL(url).host or url
         attempts = limits.max_retries + 1
@@ -251,7 +490,12 @@ class ExternalDataGateway:
             self._last_request_at[host] = time.monotonic()
 
             async with httpx.AsyncClient(
-                timeout=timeout, transport=self._transport
+                timeout=timeout,
+                transport=self._transport,
+                # Q-T02: redirects nunca seguidos (elimina a classe
+                # "redirect para alvo privado"); mudança futura exige
+                # reverificação SSRF por hop + teste (risk R-07).
+                follow_redirects=False,
             ) as client:
                 last_error: Exception | None = None
                 for _attempt in range(attempts):
@@ -261,7 +505,10 @@ class ExternalDataGateway:
                             if status in _RETRYABLE_STATUSES:
                                 last_error = ExternalFetchError(f"status {status}")
                                 continue
-                            if status >= 400:
+                            if status >= 300:
+                                # 3xx nunca é seguido (Q-T02) nem repetido:
+                                # resposta 3xx de um site é falha, não
+                                # condição transitória de rede.
                                 raise _NonRetryableFetchError(f"status {status}")
                             body = bytearray()
                             async for chunk in response.aiter_bytes(65_536):
@@ -271,7 +518,7 @@ class ExternalDataGateway:
                                         "resposta acima do teto configurado"
                                     )
                             try:
-                                return json.loads(bytes(body))
+                                return json.loads(bytes(body)), len(body)
                             except json.JSONDecodeError as exc:
                                 raise ExternalFetchError("resposta não é JSON") from exc
                     except _NonRetryableFetchError:

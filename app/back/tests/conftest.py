@@ -36,7 +36,7 @@ def pg_container() -> Iterator[PostgresContainer]:
 
 @pytest.fixture(scope="session")
 def migrated_dsn(pg_container: PostgresContainer) -> str:
-    """Aplica as migrations Alembic V001–V011 no testcontainer.
+    """Aplica as migrations Alembic V001–V012 no testcontainer.
 
     Returns:
         DSN asyncpg do banco migrado (evidência de aplicação das migrations).

@@ -22,6 +22,10 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  listExternalSites,
+  type ExternalSiteResponse,
+} from "@/features/external-sites/external-sites.api";
+import {
   cancelSchedule,
   cancelScheduleRun,
   createSchedule,
@@ -33,6 +37,12 @@ import {
   type ScheduleRunResponse,
 } from "@/features/schedules/schedules.api";
 import { ApiError } from "@/lib/http/client";
+
+/** Rótulos amigáveis dos provedores externos declaráveis. */
+const EXTERNAL_PROVIDER_LABELS: Record<string, string> = {
+  coingecko: "CoinGecko",
+  site: "Site permitido",
+};
 
 /** Rótulos dos estados do agendamento (plano §2.6). */
 const STATUS_LABEL: Record<ScheduleResponse["status"], string> = {
@@ -111,6 +121,10 @@ export function SchedulesView() {
   const [cronExpression, setCronExpression] = useState("0 9 * * *");
   const [timezone, setTimezone] = useState("");
   const [externalProvider, setExternalProvider] = useState<string>("");
+  // Site permitido selecionado (provider "site").
+  // SDD: REQ-025, REQ-026 (provider "site" — sites-permitidos, V012).
+  const [externalSiteId, setExternalSiteId] = useState<string>("");
+  const [externalSites, setExternalSites] = useState<ExternalSiteResponse[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
@@ -159,6 +173,26 @@ export function SchedulesView() {
     return () => clearInterval(timer);
   }, [load]);
 
+  // Carrega a allowlist sob demanda (provider "site" selecionado).
+  useEffect(() => {
+    if (externalProvider !== "site" || externalSites.length > 0) {
+      return;
+    }
+    let active = true;
+    listExternalSites()
+      .then((response) => {
+        if (active) {
+          setExternalSites(response.items);
+        }
+      })
+      .catch(() => {
+        // Falha de carga: o seletor fica vazio com dica de cadastro.
+      });
+    return () => {
+      active = false;
+    };
+  }, [externalProvider, externalSites.length]);
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedTitle = title.trim();
@@ -172,7 +206,15 @@ export function SchedulesView() {
     setSubmitting(true);
     try {
       const external =
-        externalProvider === "" ? null : (externalProvider as "coingecko");
+        externalProvider === "" ? null : (externalProvider as "coingecko" | "site");
+      // Provider "site" exige site_id da allowlist (REQ-026; o backend
+      // revalida e responde 422 `invalid_external_config` se inválido).
+      const externalConfig = external === "site" ? { site_id: externalSiteId } : null;
+      if (external === "site" && externalSiteId === "") {
+        setSubmitting(false);
+        setError("Selecione um site permitido da allowlist.");
+        return;
+      }
       if (editingId !== null) {
         // Edição (V-01): o backend recalcula `next_run_at`.
         await updateSchedule(editingId, {
@@ -181,7 +223,7 @@ export function SchedulesView() {
           cron_expression: cronExpression.trim(),
           timezone: timezone.trim() === "" ? null : timezone.trim(),
           external_provider: external,
-          external_config: null,
+          external_config: externalConfig,
         });
       } else {
         await createSchedule({
@@ -191,14 +233,20 @@ export function SchedulesView() {
           cron_expression: cronExpression.trim(),
           timezone: timezone.trim() === "" ? null : timezone.trim(),
           external_provider: external,
-          external_config: null,
+          external_config: externalConfig,
         });
       }
       resetForm();
       await load();
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 422) {
-        setError("Verifique o cron e o timezone informados.");
+        // REQ-026: `invalid_external_config` (site ausente/inválido) tem
+        // mensagem própria; demais casos permanecem com a dica de cron.
+        setError(
+          err.code === "invalid_external_config"
+            ? "O site permitido informado é inválido ou não está na sua allowlist."
+            : "Verifique o cron e o timezone informados.",
+        );
         return;
       }
       if (err instanceof ApiError && err.status === 409) {
@@ -222,6 +270,7 @@ export function SchedulesView() {
     setCronExpression("0 9 * * *");
     setTimezone("");
     setExternalProvider("");
+    setExternalSiteId("");
   }
 
   function startEdit(schedule: ScheduleResponse) {
@@ -231,6 +280,13 @@ export function SchedulesView() {
     setCronExpression(schedule.cron_expression);
     setTimezone(schedule.timezone);
     setExternalProvider(schedule.external_provider ?? "");
+    // Retoma o site selecionado quando o provider é "site" (REQ-026).
+    const config = schedule.external_config;
+    setExternalSiteId(
+      schedule.external_provider === "site" && typeof config["site_id"] === "string"
+        ? config["site_id"]
+        : "",
+    );
     setError(null);
   }
 
@@ -333,12 +389,40 @@ export function SchedulesView() {
             <Select
               id="schedule-external"
               value={externalProvider}
-              onChange={(event) => setExternalProvider(event.target.value)}
+              onChange={(event) => {
+                setExternalProvider(event.target.value);
+                if (event.target.value !== "site") {
+                  setExternalSiteId("");
+                }
+              }}
             >
               <option value="">Nenhum (padrão)</option>
               <option value="coingecko">CoinGecko</option>
+              <option value="site">Site permitido</option>
             </Select>
           </div>
+          {externalProvider === "site" && (
+            <div className="flex w-56 flex-col gap-1.5">
+              <Label htmlFor="schedule-external-site">Site permitido</Label>
+              <Select
+                id="schedule-external-site"
+                value={externalSiteId}
+                onChange={(event) => setExternalSiteId(event.target.value)}
+              >
+                <option value="">Selecione um site…</option>
+                {externalSites.map((site) => (
+                  <option key={site.id} value={site.id}>
+                    {site.enabled ? site.name : `${site.name} (inativo)`}
+                  </option>
+                ))}
+              </Select>
+              {externalSites.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Cadastre sites em “Sites permitidos” antes de selecionar.
+                </p>
+              )}
+            </div>
+          )}
           <div className="flex w-full flex-col gap-1.5">
             <Label htmlFor="schedule-instructions">Instruções</Label>
             <textarea
@@ -413,13 +497,14 @@ export function SchedulesView() {
                         </Badge>
                         {schedule.external_provider !== null && (
                           <Badge variant="info">
-                            externo: {schedule.external_provider}
+                            externo:{" "}
+                            {EXTERNAL_PROVIDER_LABELS[schedule.external_provider] ??
+                              schedule.external_provider}
                           </Badge>
                         )}
                       </div>
                       <p className="truncate text-xs text-muted-foreground">
-                        <code>{schedule.cron_expression}</code> •{" "}
-                        {schedule.timezone}
+                        <code>{schedule.cron_expression}</code> • {schedule.timezone}
                         {schedule.next_run_at !== null &&
                           ` • próxima: ${formatInstant(schedule.next_run_at)}`}
                         {schedule.last_run_at !== null &&
@@ -473,10 +558,7 @@ export function SchedulesView() {
                         </p>
                       ) : (
                         runs.map((run) => (
-                          <div
-                            key={run.id}
-                            className="flex items-center gap-2 text-xs"
-                          >
+                          <div key={run.id} className="flex items-center gap-2 text-xs">
                             <Badge variant={RUN_BADGE_VARIANT[run.status]}>
                               {RUN_STATUS_LABEL[run.status]}
                             </Badge>

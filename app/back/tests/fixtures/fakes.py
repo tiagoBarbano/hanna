@@ -4,7 +4,10 @@ Os testes de integração usam o banco real via testcontainers; estes fakes
 isolam a lógica dos serviços (padrão ``python-pytest.md`` §4).
 """
 
-from dataclasses import dataclass, field
+# SDD: REQ-022, REQ-024, RNF-005 (fakes de sites permitidos/SSRF)
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -12,11 +15,13 @@ from uuid import UUID, uuid4
 from hanna.features.activities.repository import Activity, ActivityEvent
 from hanna.features.approvals.repository import ApprovalRequest
 from hanna.features.auth.repository import User, UserSession
+from hanna.features.external_sites.repository import ExternalSite
 from hanna.features.permissions.repository import (
     Tool,
     ToolExecution,
     ToolPermission,
 )
+from hanna.integrations.ssrf import IPAddress
 
 
 class ControlledClock:
@@ -420,3 +425,117 @@ class FakeActivityRepository:
     ) -> tuple[list[Activity], int]:
         items = [row.activity for row in self.rows]
         return items[offset : offset + limit], len(items)
+
+
+# ------------------------------------------------- sites permitidos (V012)
+
+
+class FakeTransactionPool:
+    """Pool fake: ``transaction()`` é no-op e entrega ``conn=None``.
+
+    Suficiente para serviços unitários cujas mutações passam por um
+    repositório fake (o conn nunca é usado pelos fakes).
+    """
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncIterator[None]:
+        yield None
+
+
+class FakeExternalSiteRepository:
+    """Repositório de sites permitidos em memória (AC-035/036 unitário).
+
+    Implementa a superfície usada por ``ExternalSiteService`` e pelo
+    adaptador do gateway; mutações seguem o contrato do repositório real
+    (``ExternalSite`` frozen + ``replace``).
+    """
+
+    def __init__(self) -> None:
+        self.rows: list[ExternalSite] = []
+
+    async def create(
+        self, conn: object, *, user_id: UUID, name: str, url: str
+    ) -> ExternalSite:
+        site = ExternalSite(
+            id=uuid4(),
+            user_id=user_id,
+            name=name,
+            url=url,
+            enabled=True,
+            created_at=datetime.now(UTC),
+            updated_at=None,
+        )
+        self.rows.append(site)
+        return site
+
+    async def get(self, user_id: UUID, site_id: UUID) -> ExternalSite | None:
+        for site in self.rows:
+            if site.id == site_id and site.user_id == user_id:
+                return site
+        return None
+
+    async def get_by_id(self, site_id: UUID) -> ExternalSite | None:
+        for site in self.rows:
+            if site.id == site_id:
+                return site
+        return None
+
+    async def get_for_update(
+        self, conn: object, *, user_id: UUID, site_id: UUID
+    ) -> ExternalSite | None:
+        return await self.get(user_id, site_id)
+
+    async def list_page(
+        self, *, user_id: UUID, limit: int = 50, offset: int = 0
+    ) -> tuple[list[ExternalSite], int]:
+        items = [site for site in self.rows if site.user_id == user_id]
+        return items[offset : offset + limit], len(items)
+
+    async def update_fields(
+        self,
+        conn: object,
+        *,
+        site: ExternalSite,
+        name: str | None,
+        url: str | None,
+        enabled: bool | None,
+    ) -> ExternalSite:
+        updated = replace(site)
+        if name is not None:
+            updated = replace(updated, name=name)
+        if url is not None:
+            updated = replace(updated, url=url)
+        if enabled is not None:
+            updated = replace(updated, enabled=enabled)
+        if name is not None or url is not None or enabled is not None:
+            updated = replace(updated, updated_at=datetime.now(UTC))
+        for index, candidate in enumerate(self.rows):
+            if candidate.id == site.id:
+                self.rows[index] = updated
+                return updated
+        msg = "site não encontrado"  # pragma: no cover — contrato do fake
+        raise KeyError(msg)
+
+    async def delete(self, conn: object, *, site: ExternalSite) -> None:
+        self.rows = [candidate for candidate in self.rows if candidate.id != site.id]
+
+
+class FakeHostResolver:
+    """Seam de DNS determinístico (RNF-005 — nunca rede real).
+
+    Mapa ``host → endereços`` com fallback ``default``; registra as
+    chamadas para asserções de "sem rede/sem lookup".
+    """
+
+    def __init__(
+        self,
+        addresses: Mapping[str, list[IPAddress]] | None = None,
+        default: list[IPAddress] | None = None,
+    ) -> None:
+        self._addresses = dict(addresses or {})
+        self._default = list(default or [])
+        self.calls: list[str] = []
+
+    async def resolve(self, host: str) -> list[IPAddress]:
+        self.calls.append(host)
+        return list(self._addresses.get(host, self._default))

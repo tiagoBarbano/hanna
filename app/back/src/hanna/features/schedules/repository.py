@@ -33,7 +33,8 @@ FINAL_RUN_STATUSES = frozenset({"CONCLUIDA", "FALHOU", "CANCELADA"})
 TASK_KINDS = frozenset({"analise_local", "comando_local"})
 
 #: Provedores externos aceitos (registro fechado — plano §2.2; V-03).
-EXTERNAL_PROVIDERS = frozenset({"coingecko"})
+#: SDD: REQ-025 ("site" adicionado pela V012 — espelha o CHECK da migration).
+EXTERNAL_PROVIDERS = frozenset({"coingecko", "site"})
 
 _SCHEDULE_COLUMNS = (
     "id, user_id, title, instructions, task_kind, cron_expression, timezone,"

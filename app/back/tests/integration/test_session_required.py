@@ -23,6 +23,8 @@ PROTECTED_PATHS = [
     "/api/v1/notifications",
     "/api/v1/dashboard",
     "/api/v1/tools",
+    # SDD: REQ-022, AC-040 (sites permitidos — gerenciamento exige sessão)
+    "/api/v1/external-sites",
 ]
 
 

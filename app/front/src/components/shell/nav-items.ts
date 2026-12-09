@@ -3,6 +3,7 @@ import {
   Bot,
   Brain,
   CalendarClock,
+  Globe,
   LayoutDashboard,
   ListTodo,
   MessageSquare,
@@ -21,6 +22,8 @@ export const SHELL_NAV_ITEMS: ShellNavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/tasks", label: "Tarefas", icon: ListTodo },
   { href: "/schedules", label: "Agendamentos", icon: CalendarClock },
+  // SDD: REQ-022 (sites-permitidos — plano §5.1).
+  { href: "/external-sites", label: "Sites permitidos", icon: Globe },
   { href: "/memory", label: "Memória", icon: Brain },
   { href: "/agents", label: "Agentes", icon: Bot },
   { href: "/approvals", label: "Aprovações", icon: ShieldCheck },

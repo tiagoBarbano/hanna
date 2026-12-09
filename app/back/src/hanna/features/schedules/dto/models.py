@@ -13,7 +13,8 @@ ScheduleRunStatus = Literal[
 ]
 
 #: Provedores externos declaráveis (registro fechado — §2.2/V-03).
-ExternalProviderName = Literal["coingecko"]
+#: SDD: REQ-025 ("site" adicionado pela V012, R-06 — coordenado com zod + CHECK).
+ExternalProviderName = Literal["coingecko", "site"]
 
 
 class ScheduleCreateRequest(BaseModel):

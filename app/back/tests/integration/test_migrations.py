@@ -1,13 +1,16 @@
-"""Verificação das migrations Alembic V001–V011 aplicadas em testcontainer.
+"""Verificação das migrations Alembic V001–V012 aplicadas em testcontainer.
 
 SDD: RN-006, RNF-001, RN-008 (tabelas de identidade e tool_executions — emenda INC-01)
 SDD: REQ-016, REQ-020, RN-014 (schedules/schedule_runs — V011)
+SDD: REQ-022, REQ-025, RN-019 (external_sites + CHECK estendido — V012)
 """
 
 import asyncpg
 import pytest
 
 from hanna.shared.db import DatabasePool
+from hanna.shared.security import hash_password
+from tests.conftest import TEST_PASSWORD
 
 EXPECTED_TABLES = {
     "users",
@@ -32,6 +35,7 @@ EXPECTED_TABLES = {
     "audit_logs",
     "schedules",
     "schedule_runs",
+    "external_sites",
 }
 
 
@@ -66,13 +70,28 @@ async def test_schedules_have_user_id_fk(pool: DatabasePool) -> None:
 
 
 async def test_schedule_runs_uniqueness_constraint(pool: DatabasePool) -> None:
-    """Unicidade (schedule_id, scheduled_at) — idempotência por ocorrência."""
+    """Unicidade (schedule_id, scheduled_at) — idempotência por ocorrência.
+
+    S-03: autossuficiente em relação à ordem de execução — garante um
+    usuário no banco antes de inserir o agendamento (antes dependia de
+    outro teste ter criado o usuário; falhava com ``test_migrations.py``
+    isolado em banco sem usuário).
+    """
     async with pool.connection() as conn:
-        await conn.execute(
+        user_id = await conn.fetchval("SELECT id FROM users LIMIT 1")
+        if user_id is None:
+            # Hash válido: ``find_single_user`` retorna o usuário mais
+            # antigo (RN-006); apenas garante a existências de um usuário.
+            user_id = await conn.fetchval(
+                "INSERT INTO users (username, password_hash)"
+                " VALUES ('seed-test-user', $1) RETURNING id",
+                hash_password(TEST_PASSWORD),
+            )
+        row = await conn.fetchrow(
             "INSERT INTO schedules (user_id, title, cron_expression)"
-            " SELECT id, 'teste unicidade', '* * * * *' FROM users LIMIT 1"
+            " VALUES ($1, 'teste unicidade', '* * * * *') RETURNING id",
+            user_id,
         )
-        row = await conn.fetchrow("SELECT id FROM schedules LIMIT 1")
         schedule_id = row["id"]
         await conn.execute(
             "INSERT INTO schedule_runs (schedule_id, scheduled_at)"
@@ -96,3 +115,34 @@ async def test_memories_has_vector_column(pool: DatabasePool) -> None:
         )
     assert row is not None
     assert "vector(384)" in str(row["type"])
+
+
+# SDD: REQ-022, RN-014, RN-018 (V012)
+async def test_external_sites_have_user_id_fk(pool: DatabasePool) -> None:
+    """RN-014/RN-018: allowlist nasce com entidade de usuário (FK)."""
+    async with pool.connection() as conn:
+        row = await conn.fetchrow(
+            "SELECT tc.constraint_name FROM information_schema.table_constraints tc"
+            " JOIN information_schema.key_column_usage kcu"
+            "   ON tc.constraint_name = kcu.constraint_name"
+            " WHERE tc.table_name = 'external_sites' AND tc.constraint_type ="
+            " 'FOREIGN KEY' AND kcu.column_name = 'user_id'"
+        )
+    assert row is not None
+
+
+# SDD: REQ-025 (R-06 — CHECK coordenado com enum Python/zod)
+async def test_schedules_external_provider_check_includes_site(
+    pool: DatabasePool,
+) -> None:
+    """V012: registro fechado de provedores aceita 'coingecko' e 'site'."""
+    async with pool.connection() as conn:
+        row = await conn.fetchrow(
+            "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint"
+            " WHERE conrelid = 'schedules'::regclass"
+            " AND conname = 'schedules_external_provider_check'"
+        )
+    assert row is not None
+    definition = str(row["definition"])
+    assert "coingecko" in definition
+    assert "site" in definition

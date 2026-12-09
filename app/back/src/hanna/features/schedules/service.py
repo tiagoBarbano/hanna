@@ -15,6 +15,7 @@ Regras do domínio:
 """
 
 # SDD: REQ-016, REQ-017, REQ-019, REQ-020, RN-012, AC-027, AC-031
+# SDD: REQ-025 (validação de site_id na allowlist — plano §4.4)
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -25,6 +26,7 @@ import asyncpg
 from croniter import CroniterBadCronError, croniter
 
 from hanna.features.activities.repository import AuditLogRepository
+from hanna.features.external_sites.repository import ExternalSiteRepository
 from hanna.features.jobs.service import JobService
 from hanna.features.schedules.repository import (
     FINAL_RUN_STATUSES,
@@ -37,6 +39,7 @@ from hanna.features.schedules.repository import (
     validate_run_transition,
     validate_schedule_values,
 )
+from hanna.integrations.external import SITE_PROVIDER
 from hanna.integrations.providers import get_provider
 from hanna.shared.db import DatabasePool
 from hanna.shared.exceptions import ConflictError, DomainError, NotFoundError
@@ -156,6 +159,7 @@ class ScheduleService:
         default_timezone: str = "UTC",
         commands_enabled: bool = False,
         catchup_max_occurrences: int = 1,
+        sites: ExternalSiteRepository | None = None,
     ) -> None:
         self._pool = pool
         self._schedules = schedules
@@ -166,6 +170,8 @@ class ScheduleService:
         self._default_timezone = default_timezone
         self._commands_enabled = commands_enabled
         self._catchup_max = catchup_max_occurrences
+        #: Allowlist de sites permitidos (validação de ``site_id`` — §4.4).
+        self._sites = sites
 
     # ------------------------------------------------------------- consultas
 
@@ -226,7 +232,7 @@ class ScheduleService:
         self._ensure_command_gate(task_kind)
         tz = timezone or self._default_timezone
         validate_schedule_values(external_provider=external_provider)
-        self._validate_external_config(external_provider, external_config)
+        await self._validate_external_config(external_provider, external_config)
         validate_cron_expression(cron_expression, tz)
         next_run_at = resolve_next_run_at(
             cron_expression=cron_expression, timezone=tz, after=self._clock()
@@ -285,7 +291,7 @@ class ScheduleService:
             elif external is not False:
                 validate_schedule_values(external_provider=str(external))
             if isinstance(external, str) and external:
-                self._validate_external_config(
+                await self._validate_external_config(
                     external,
                     external_config
                     if external_config is not None
@@ -331,7 +337,7 @@ class ScheduleService:
                 raise ConflictError(msg, code="run_not_cancellable")
             return await self._runs.transition(conn, run=run, status="CANCELADA")
 
-    def _validate_external_config(
+    async def _validate_external_config(
         self, external_provider: str | None, external_config: dict[str, Any] | None
     ) -> None:
         """Pré-valida ``external_config`` contra o provedor (achado R-04).
@@ -340,9 +346,13 @@ class ScheduleService:
         (validação pura — nenhum egress ocorre aqui). Erros de validação
         viram 422 na criação/edição em vez de falha tardia no fetch
         (AC-028). Provedores ausentes do registro já são recusados por
-        ``validate_schedule_values`` (registro fechado).
+        ``validate_schedule_values`` (registro fechado). O provedor
+        ``site`` valida ``site_id`` contra a allowlist (plano §4.4).
         """
         if external_provider is None:
+            return
+        if external_provider == SITE_PROVIDER:
+            await self._validate_site_config(external_config)
             return
         spec = get_provider(external_provider)
         if spec is None:
@@ -354,6 +364,33 @@ class ScheduleService:
                 f"external_config inválido para o provedor {external_provider!r}: {exc}"
             )
             raise ScheduleValidationError(msg, "invalid_external_config") from exc
+
+    async def _validate_site_config(
+        self, external_config: dict[str, Any] | None
+    ) -> None:
+        """Valida ``site_id`` do provedor ``site`` (plano §4.4).
+
+        Exige ``site_id`` presente, UUID válido e existente na allowlist
+        (lookup assíncrono via repositório injetado; premissa P2 — em
+        single-user o escopo por usuário se dá na criação do agendamento).
+        """
+        raw = (external_config or {}).get("site_id")
+        site_id: UUID | None = None
+        if isinstance(raw, str):
+            try:
+                site_id = UUID(raw)
+            except ValueError:
+                site_id = None
+        if site_id is None or self._sites is None:
+            msg = (
+                "external_config do provedor 'site' exige um site_id "
+                "válido da allowlist de sites permitidos"
+            )
+            raise ScheduleValidationError(msg, "invalid_external_config")
+        site = await self._sites.get_by_id(site_id)
+        if site is None:
+            msg = "site_id não encontrado na allowlist de sites permitidos"
+            raise ScheduleValidationError(msg, "invalid_external_config")
 
     def _ensure_command_gate(self, task_kind: str) -> None:
         if task_kind == "comando_local" and not self._commands_enabled:
