@@ -204,7 +204,7 @@ export function DashboardView() {
                       {run.schedule_title}
                     </p>
                     <p
-                      className="truncate text-xs text-slate-700"
+                      className="text-xs break-words text-slate-700"
                       title={run.summary}
                     >
                       {run.summary || "Resumo indisponível"} •{" "}
