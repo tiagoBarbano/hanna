@@ -39,12 +39,24 @@ export const dashboardAgentSchema = z.object({
   run_status: z.string(),
 });
 
+/** Última execução concluída de agendamento (REQ-028). */
+export const dashboardScheduleRunSchema = z.object({
+  id: z.string(),
+  schedule_id: z.string(),
+  schedule_title: z.string(),
+  scheduled_at: z.string(),
+  finished_at: z.string(),
+  summary: z.string(),
+});
+
 export const dashboardResponseSchema = z.object({
   greeting: z.string(),
   activities_in_progress: z.array(dashboardActivitySchema),
   priority_tasks: z.array(dashboardTaskSchema),
   notifications: z.array(dashboardNotificationSchema),
   active_agents: z.array(dashboardAgentSchema),
+  // Campo aditivo (REQ-028): tolerante a back sem o campo.
+  recent_schedule_runs: z.array(dashboardScheduleRunSchema).default([]),
 });
 
 export type DashboardResponse = z.infer<typeof dashboardResponseSchema>;

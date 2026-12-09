@@ -6,6 +6,7 @@ ativos. Nenhuma regra de escrita: apenas leitura/agregação.
 """
 
 # SDD: REQ-013, AC-014, RN-007
+# SDD: REQ-028, RNF-007 (dashboard-ultima-execucao)
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -14,8 +15,12 @@ from hanna.features.dashboard.repository import (
     DashboardActivity,
     DashboardNotification,
     DashboardRepository,
+    DashboardScheduleRun,
     DashboardTask,
 )
+from hanna.shared.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -27,6 +32,7 @@ class DashboardView:
     priority_tasks: list[DashboardTask] = field(default_factory=list)
     notifications: list[DashboardNotification] = field(default_factory=list)
     active_agents: list[ActiveAgent] = field(default_factory=list)
+    recent_schedule_runs: list[DashboardScheduleRun] = field(default_factory=list)
 
 
 class DashboardService:
@@ -52,7 +58,20 @@ class DashboardService:
             priority_tasks=await self._repository.priority_tasks(),
             notifications=await self._repository.notifications(),
             active_agents=await self._repository.active_agents(),
+            recent_schedule_runs=await self._recent_schedule_runs(),
         )
+
+    async def _recent_schedule_runs(self) -> list[DashboardScheduleRun]:
+        """Últimas execuções concluídas (REQ-028) com degradação graciosa.
+
+        RNF-007: falha nesta consulta não impede as demais seções — o
+        card recebe lista vazia e o erro fica apenas no log.
+        """
+        try:
+            return await self._repository.recent_schedule_runs()
+        except Exception:  # noqa: BLE001 — degradação graciosa (RNF-007)
+            logger.exception("falha ao carregar últimas execuções de agendamentos")
+            return []
 
 
 def _period_greeting(now: datetime) -> str:

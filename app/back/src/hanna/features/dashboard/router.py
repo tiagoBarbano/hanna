@@ -13,6 +13,7 @@ from hanna.features.dashboard.dto import (
     DashboardAgentResponse,
     DashboardNotificationResponse,
     DashboardResponse,
+    DashboardScheduleRunResponse,
     DashboardTaskResponse,
 )
 from hanna.features.dashboard.service import DashboardService, DashboardView
@@ -73,5 +74,16 @@ async def get_dashboard(
                 run_status=item.run_status,
             )
             for item in view.active_agents
+        ],
+        recent_schedule_runs=[
+            DashboardScheduleRunResponse(
+                id=item.id,
+                schedule_id=item.schedule_id,
+                schedule_title=item.schedule_title,
+                scheduled_at=item.scheduled_at,
+                finished_at=item.finished_at,
+                summary=item.summary,
+            )
+            for item in view.recent_schedule_runs
         ],
     )

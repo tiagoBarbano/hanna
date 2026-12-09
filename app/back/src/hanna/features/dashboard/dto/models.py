@@ -45,6 +45,17 @@ class DashboardAgentResponse(BaseModel):
     run_status: str
 
 
+class DashboardScheduleRunResponse(BaseModel):
+    """Última execução concluída de agendamento (REQ-028)."""
+
+    id: UUID
+    schedule_id: UUID
+    schedule_title: str
+    scheduled_at: datetime
+    finished_at: datetime
+    summary: str = Field(description="Resumo da execução (vazio se ausente).")
+
+
 class DashboardResponse(BaseModel):
     """Resposta do dashboard — cinco elementos do REQ-013/AC-014."""
 
@@ -60,4 +71,11 @@ class DashboardResponse(BaseModel):
     )
     active_agents: list[DashboardAgentResponse] = Field(
         default_factory=list, description="Agentes com execução ativa."
+    )
+    recent_schedule_runs: list[DashboardScheduleRunResponse] = Field(
+        default_factory=list,
+        description=(
+            "Últimas execuções concluídas de agendamentos (REQ-028); "
+            "campo aditivo com default vazio."
+        ),
     )

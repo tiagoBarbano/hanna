@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "sites-conteudo-livre",
+  "title": "Sites permitidos com conteúdo livre (interpretação pelo agente local) — evolução da allowlist externa",
+  "project": "hanna",
+  "createdAt": "2026-12-09T14:45:59Z",
+  "updatedAt": "2026-12-09T14:45:59Z",
+  "artifacts": {},
+  "stages": {
+    "specification": {
+      "status": "in_progress",
+      "updatedAt": "2026-12-09T14:45:59Z"
+    },
+    "analysis": {
+      "status": "not_started"
+    },
+    "implementationPlan": {
+      "status": "not_started"
+    },
+    "planValidation": {
+      "status": "not_started"
+    },
+    "implementation": {
+      "status": "not_started"
+    },
+    "testing": {
+      "status": "not_started"
+    },
+    "traceability": {
+      "status": "not_started"
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-09T14:45:59Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'sites-conteudo-livre'"
+      ]
+    }
+  ]
+}

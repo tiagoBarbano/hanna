@@ -8,6 +8,7 @@ import {
   Bot,
   ListTodo,
   type LucideIcon,
+  PlayCircle,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -168,9 +169,59 @@ export function DashboardView() {
             </li>
           ))}
         </DashboardSection>
+
+        {/* SDD: REQ-028, REQ-029 (dashboard-ultima-execucao) */}
+        <DashboardSection
+          id="recent-runs-heading"
+          title="Últimas execuções"
+          icon={PlayCircle}
+          loading={loading}
+          empty="Nenhuma execução concluída ainda."
+        >
+          {data?.recent_schedule_runs.map((run) => (
+            <li key={run.id}>
+              <button
+                type="button"
+                onClick={() => router.push("/schedules")}
+                className="flex w-full items-center gap-3 rounded-lg bg-muted/50 px-3 py-2 text-left transition-colors hover:bg-muted"
+                data-testid="recent-schedule-run"
+              >
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info">
+                  <PlayCircle className="size-3.5" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">
+                    {run.schedule_title}
+                  </p>
+                  <p
+                    className="truncate text-xs text-muted-foreground"
+                    title={run.summary}
+                  >
+                    {run.summary || "Resumo indisponível"} •{" "}
+                    {formatDateTime(run.finished_at)}
+                  </p>
+                </div>
+              </button>
+            </li>
+          ))}
+        </DashboardSection>
       </div>
     </div>
   );
+}
+
+/** Formata um timestamp ISO em pt-BR (data + hora curtas). */
+function formatDateTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
 }
 
 export interface DashboardSectionProps {

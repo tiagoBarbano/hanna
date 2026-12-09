@@ -24,6 +24,7 @@ from hanna.integrations.external import (
     ExternalTransmissionBlockedError,
 )
 from hanna.shared.db import DatabasePool
+from hanna.shared.security import hash_password
 from tests.conftest import TEST_PASSWORD
 
 
@@ -103,14 +104,16 @@ class TestDashboardFiveElements:
         assert agent_entry["run_id"] == str(run_id)
         assert agent_entry["run_status"] == "QUEUED"
 
-        # Contrato estrutural: exatamente as cinco chaves do REQ-013.
+        # Contrato estrutural: as chaves do dashboard (REQ-013 + REQ-028).
         assert set(body) == {
             "greeting",
             "activities_in_progress",
             "priority_tasks",
             "notifications",
             "active_agents",
+            "recent_schedule_runs",
         }
+        assert body["recent_schedule_runs"] == []
 
     # SDD: REQ-013, AC-014
     async def test_dashboard_service_uses_repository(self, pool: DatabasePool) -> None:
@@ -119,6 +122,113 @@ class TestDashboardFiveElements:
         service = DashboardService(repository)
         view = await service.assemble()
         assert isinstance(view.greeting, str) and view.greeting
+
+
+class TestRecentScheduleRuns:
+    """Últimas execuções concluídas no dashboard (REQ-028/AC-041/042)."""
+
+    async def _seed_schedule(self, pool: DatabasePool) -> UUID:
+        """Garante usuário + agendamento para as execuções de teste."""
+        async with pool.connection() as conn:
+            user_id = await conn.fetchval("SELECT id FROM users LIMIT 1")
+            if user_id is None:
+                user_id = await conn.fetchval(
+                    "INSERT INTO users (username, password_hash)"
+                    " VALUES ('seed-dash-user', $1) RETURNING id",
+                    hash_password(TEST_PASSWORD),
+                )
+            return await conn.fetchval(
+                "INSERT INTO schedules (user_id, title, cron_expression)"
+                " VALUES ($1, 'Dashboard test', '* * * * *') RETURNING id",
+                user_id,
+            )
+
+    async def _insert_run(
+        self,
+        pool: DatabasePool,
+        *,
+        schedule_id: UUID,
+        status: str,
+        minutes_ago: int,
+        result: dict[str, Any] | None,
+    ) -> UUID:
+        async with pool.connection() as conn:
+            return await conn.fetchval(
+                "INSERT INTO schedule_runs "
+                "(schedule_id, scheduled_at, status, result, finished_at) "
+                "VALUES ($1, now() - ($2 || ' minutes')::interval, $3, $4::jsonb, "
+                "now() - ($2 || ' minutes')::interval) RETURNING id",
+                schedule_id,
+                str(minutes_ago),
+                status,
+                # O codec jsonb do asyncpg serializa o dict — passar string
+                # pré-serializada geraria string JSON dupla.
+                result,
+            )
+
+    # SDD: REQ-028, AC-041, AC-042
+    async def test_recent_schedule_runs_order_limit_and_coalesce(
+        self, pool: DatabasePool
+    ) -> None:
+        """Ordem por conclusão, limite 5, FALHOU fora e COALESCE de summary."""
+        schedule_id = await self._seed_schedule(pool)
+        # 7 execuções concluídas (espera-se exatamente as 5 mais recentes).
+        for minutes_ago in range(1, 8):
+            await self._insert_run(
+                pool,
+                schedule_id=schedule_id,
+                status="CONCLUIDA",
+                minutes_ago=minutes_ago,
+                result={"summary": f"resumo {minutes_ago}"},
+            )
+        # 1 concluída sem summary (COALESCE → string vazia).
+        await self._insert_run(
+            pool,
+            schedule_id=schedule_id,
+            status="CONCLUIDA",
+            minutes_ago=60,
+            result=None,
+        )
+        # 1 falhada (não deve aparecer — QO-012).
+        await self._insert_run(
+            pool,
+            schedule_id=schedule_id,
+            status="FALHOU",
+            minutes_ago=0,
+            result=None,
+        )
+
+        repository = DashboardRepository(pool)
+        runs = await repository.recent_schedule_runs()
+
+        assert len(runs) == 5  # AC-042: limite 5
+        finished = [run.finished_at for run in runs]
+        assert finished == sorted(finished, reverse=True)  # mais recente primeiro
+        assert runs[0].summary == "resumo 1"  # AC-041: resumo presente
+        assert all(run.schedule_title == "Dashboard test" for run in runs)
+
+        # COALESCE: a execução sem summary aparece como string vazia.
+        without_summary = await repository.recent_schedule_runs(limit=10)
+        no_summary = [run for run in without_summary if run.summary == ""]
+        assert len(no_summary) == 1
+
+    # SDD: RNF-007, AC-043
+    async def test_service_degrades_gracefully_on_repository_failure(
+        self, pool: DatabasePool, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Falha na consulta não impede as demais seções (AC-043)."""
+
+        async def boom(*_args: object, **_kwargs: object) -> list[object]:
+            raise RuntimeError("banco fora do ar")
+
+        monkeypatch.setattr(
+            DashboardRepository, "recent_schedule_runs", boom, raising=True
+        )
+        service = DashboardService(DashboardRepository(pool))
+        view = await service.assemble()
+
+        assert view.recent_schedule_runs == []
+        assert view.greeting  # demais seções intactas
 
 
 class TestExternalUsageDisclosure:

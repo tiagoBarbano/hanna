@@ -57,6 +57,18 @@ class ActiveAgent:
     run_status: str
 
 
+@dataclass(frozen=True)
+class DashboardScheduleRun:
+    """Última execução concluída de agendamento para o dashboard (REQ-028)."""
+
+    id: UUID
+    schedule_id: UUID
+    schedule_title: str
+    scheduled_at: datetime
+    finished_at: datetime
+    summary: str
+
+
 class DashboardRepository:
     """Consultas de agregação dos cinco elementos do dashboard."""
 
@@ -143,5 +155,37 @@ class DashboardRepository:
                 name=row["name"],
                 run_id=row["run_id"],
                 run_status=row["run_status"],
+            ),
+        )
+
+    async def recent_schedule_runs(
+        self, *, limit: int = 5
+    ) -> list[DashboardScheduleRun]:
+        """Últimas execuções concluídas de agendamentos (REQ-028).
+
+        Mais recentes primeiro (``finished_at DESC``); o resumo vem de
+        ``result->>'summary'`` com COALESCE (execuções antigas podem não
+        ter summary — análise §3).
+        """
+        query = (
+            "SELECT r.id, r.schedule_id, s.title AS schedule_title, "
+            "r.scheduled_at, r.finished_at, "
+            "COALESCE(r.result->>'summary', '') AS summary "
+            "FROM schedule_runs r "
+            "JOIN schedules s ON s.id = r.schedule_id "
+            "WHERE r.status = 'CONCLUIDA' AND r.finished_at IS NOT NULL "
+            "ORDER BY r.finished_at DESC, r.id DESC LIMIT $1"
+        )
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(query, limit)
+        return map_rows(
+            rows,
+            lambda row: DashboardScheduleRun(
+                id=row["id"],
+                schedule_id=row["schedule_id"],
+                schedule_title=row["schedule_title"],
+                scheduled_at=row["scheduled_at"],
+                finished_at=row["finished_at"],
+                summary=row["summary"],
             ),
         )

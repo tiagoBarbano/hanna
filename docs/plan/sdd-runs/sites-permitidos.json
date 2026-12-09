@@ -5,7 +5,7 @@
   "title": "Cadastro de sites permitidos para acesso externo",
   "project": "hanna",
   "createdAt": "2026-12-07T23:54:28Z",
-  "updatedAt": "2026-12-07T23:54:45Z",
+  "updatedAt": "2026-12-07T23:54:47Z",
   "artifacts": {
     "specification": "docs/domains/hanna/sites-permitidos/specification.md",
     "analysis": "docs/domains/hanna/sites-permitidos/analysis.md",
@@ -68,7 +68,12 @@
       ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-07T23:54:47Z",
+      "evidence": [
+        "docs/domains/hanna/sites-permitidos/independent-review.md (aprovação explícita na conversa, 2026-12-09; S-01 aceito, S-02/S-03 corrigidos)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -253,6 +258,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "estado 'completed' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-07T23:54:46Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-07T23:54:47Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-permitidos/independent-review.md (aprovação explícita na conversa, 2026-12-09; S-01 aceito, S-02/S-03 corrigidos)"
       ]
     }
   ]
