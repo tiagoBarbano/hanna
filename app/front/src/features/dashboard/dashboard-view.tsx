@@ -9,10 +9,10 @@ import {
   ListTodo,
   type LucideIcon,
   PlayCircle,
+  TriangleAlert,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/http/client";
 import {
@@ -21,8 +21,15 @@ import {
 } from "@/features/dashboard/dashboard.api";
 
 /**
- * Dashboard inicial (REQ-013/AC-014): saudação contextual, atividades em
- * andamento, tarefas prioritárias, notificações e agentes ativos.
+ * Dashboard orientado a post-its (REQ-033): a tela inteira é um mural —
+ * saudação como post-it de destaque e cada seção como grupo rotulado com
+ * post-its individuais (REQ-034). Execuções FALHOU ganham post-it de
+ * alerta (REQ-035).
+ *
+ * SDD: REQ-033, REQ-034, REQ-035, RNF-009, RNF-010, AC-047, AC-048, AC-049, AC-050, AC-051 (dashboard-mural-postits)
+ * SDD: REQ-028, REQ-029, REQ-030, REQ-031, REQ-032, RNF-008, AC-044, AC-045, AC-046 (features anteriores consolidadas neste componente)
+ *
+ * Preserva headings/testids do e2e dashboard-five-elements.
  */
 export function DashboardView() {
   const router = useRouter();
@@ -57,18 +64,23 @@ export function DashboardView() {
   }, [router]);
 
   return (
-    <div className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-6">
-      <div className="space-y-1">
+    <div className="mx-auto w-full max-w-6xl flex-1 space-y-8 p-4 md:p-6">
+      {/* Saudação contextual como post-it de destaque (REQ-033/AC-047). */}
+      <PostIt
+        bg="bg-amber-200"
+        rotate="rotate-[-1deg]"
+        className="mx-auto max-w-2xl p-5"
+      >
         <h1
-          className="text-2xl font-semibold tracking-tight md:text-3xl"
           data-testid="dashboard-greeting"
+          className="text-xl font-semibold text-slate-900 md:text-2xl"
         >
           {data?.greeting ?? "Carregando…"}
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-slate-700">
           Visão geral da sua área de trabalho.
         </p>
-      </div>
+      </PostIt>
 
       {error !== null && (
         <p role="alert" className="text-sm text-destructive">
@@ -76,148 +88,273 @@ export function DashboardView() {
         </p>
       )}
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <DashboardSection
+      <div className="space-y-8">
+        <MuralSection
           id="activities-heading"
           title="Atividades em andamento"
           icon={Activity}
           loading={loading}
           empty="Nenhuma atividade em andamento."
         >
-          {data?.activities_in_progress.map((activity) => (
-            <li
-              key={activity.id}
-              className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info">
-                <Activity className="size-3.5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
-                  {activity.summary}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {activity.kind} • {activity.status}
-                </p>
-              </div>
+          {data?.activities_in_progress.map((activity, index) => (
+            <li key={activity.id}>
+              <PostIt {...styleFor(index)}>
+                <div className="space-y-1">
+                  <p className="break-words text-sm font-medium text-slate-900">
+                    {activity.summary}
+                  </p>
+                  <p className="break-words text-xs text-slate-700">
+                    {activity.kind} • {activity.status} •{" "}
+                    {formatDateTime(activity.created_at)}
+                  </p>
+                </div>
+              </PostIt>
             </li>
           ))}
-        </DashboardSection>
+        </MuralSection>
 
-        <DashboardSection
+        <MuralSection
           id="tasks-heading"
           title="Tarefas prioritárias"
           icon={ListTodo}
           loading={loading}
           empty="Nenhuma tarefa prioritária."
         >
-          {data?.priority_tasks.map((task) => (
-            <li
-              key={task.id}
-              className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                <ListTodo className="size-3.5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{task.title}</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  prioridade {task.priority} • {task.status}
-                  {task.due_date !== null && ` • prazo ${task.due_date}`}
-                </p>
-              </div>
+          {data?.priority_tasks.map((task, index) => (
+            <li key={task.id}>
+              <PostIt {...styleFor(index)}>
+                <div className="space-y-1">
+                  <p className="break-words text-sm font-medium text-slate-900">
+                    {task.title}
+                  </p>
+                  <Badge
+                    variant={task.priority === "alta" ? "warning" : "secondary"}
+                  >
+                    prioridade {task.priority}
+                  </Badge>
+                  <p className="break-words text-xs text-slate-700">
+                    {task.status}
+                    {task.due_date !== null && ` • prazo ${task.due_date}`}
+                  </p>
+                </div>
+              </PostIt>
             </li>
           ))}
-        </DashboardSection>
+        </MuralSection>
 
-        <DashboardSection
+        <MuralSection
           id="notifications-heading"
           title="Notificações"
           icon={Bell}
           loading={loading}
           empty="Nenhuma notificação pendente."
         >
-          {data?.notifications.map((notification) => (
-            <li
-              key={notification.id}
-              className="rounded-lg bg-muted/50 px-3 py-2"
-            >
-              <p className="text-sm">{notification.message}</p>
+          {data?.notifications.map((notification, index) => (
+            <li key={notification.id}>
+              <PostIt {...styleFor(index)}>
+                <div className="space-y-1">
+                  <p className="break-words text-sm font-medium text-slate-900">
+                    {notification.message}
+                  </p>
+                  <p className="text-xs text-slate-700">
+                    {formatDateTime(notification.created_at)}
+                  </p>
+                </div>
+              </PostIt>
             </li>
           ))}
-        </DashboardSection>
+        </MuralSection>
 
-        <DashboardSection
+        <MuralSection
           id="agents-heading"
           title="Agentes ativos"
           icon={Bot}
           loading={loading}
           empty="Nenhum agente ativo."
         >
-          {data?.active_agents.map((agent) => (
-            <li
-              key={agent.id}
-              className="flex items-center gap-3 rounded-lg bg-muted/50 px-3 py-2"
-            >
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-                <Bot className="size-3.5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{agent.name}</p>
-              </div>
-              <Badge variant="info">{agent.run_status}</Badge>
+          {data?.active_agents.map((agent, index) => (
+            <li key={agent.id}>
+              <PostIt {...styleFor(index)}>
+                <div className="flex items-center gap-2">
+                  <span className="flex size-6 shrink-0 items-center justify-center rounded bg-white/50 text-slate-700">
+                    <Bot className="size-3.5" aria-hidden="true" />
+                  </span>
+                  <p className="min-w-0 flex-1 break-words text-sm font-medium text-slate-900">
+                    {agent.name}
+                  </p>
+                  <Badge variant="info">{agent.run_status}</Badge>
+                </div>
+              </PostIt>
             </li>
           ))}
-        </DashboardSection>
+        </MuralSection>
 
-        {/* SDD: REQ-028, REQ-029 (dashboard-ultima-execucao) */}
-        {/* SDD: REQ-030, REQ-031, REQ-032, RNF-008, AC-044, AC-045, AC-046
-            (dashboard-execucoes-postits — estilo post-it, sem mudança de
-            contrato/dados; contraste AA com texto escuro sobre pastel) */}
-        <DashboardSection
+        {/* Execuções: FALHOU entra como post-it de alerta (REQ-035/AC-048);
+            clique navega para /schedules (REQ-029/AC-049). */}
+        <MuralSection
           id="recent-runs-heading"
           title="Últimas execuções"
           icon={PlayCircle}
           loading={loading}
-          empty="Nenhuma execução concluída ainda."
+          empty="Nenhuma execução ainda."
         >
           {data?.recent_schedule_runs.map((run, index) => {
-            const style = POST_IT_STYLES[index % POST_IT_STYLES.length];
+            const failed = run.status === "FALHOU";
+            const style = failed
+              ? { bg: "bg-rose-200", rotate: "rotate-[1deg]" }
+              : styleFor(index);
             return (
               <li key={run.id}>
-                <button
-                  type="button"
+                <PostIt
+                  {...style}
                   onClick={() => router.push("/schedules")}
-                  className={`relative flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left shadow-sm transition-transform hover:rotate-0 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:rotate-0 ${style.bg} ${style.rotate}`}
-                  data-testid="recent-schedule-run"
+                  testId="recent-schedule-run"
                 >
-                  {/* Fita adesiva decorativa (REQ-030). */}
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-1.5 left-1/2 h-3 w-10 -translate-x-1/2 rotate-[-1deg] rounded-sm bg-white/40 shadow-sm"
-                  />
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/50 text-slate-700">
-                    <PlayCircle className="size-3.5" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">
-                      {run.schedule_title}
-                    </p>
-                    <p
-                      className="text-xs break-words text-slate-700"
-                      title={run.summary}
-                    >
-                      {run.summary || "Resumo indisponível"} •{" "}
-                      {formatDateTime(run.finished_at)}
-                    </p>
+                  <div className="flex items-start gap-2">
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded bg-white/50 text-slate-700">
+                      {failed ? (
+                        <TriangleAlert
+                          className="size-3.5"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <PlayCircle className="size-3.5" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="break-words text-sm font-medium text-slate-900">
+                        {run.schedule_title}
+                      </p>
+                      {failed && (
+                        <Badge variant="destructive">
+                          <TriangleAlert aria-hidden="true" />
+                          FALHOU
+                        </Badge>
+                      )}
+                      <p className="break-words text-xs text-slate-700">
+                        {failed
+                          ? (run.error ?? "Execução não concluída")
+                          : (run.summary || "Resumo indisponível")}{" "}
+                        • {formatDateTime(run.finished_at)}
+                      </p>
+                    </div>
                   </div>
-                </button>
+                </PostIt>
               </li>
             );
           })}
-        </DashboardSection>
+        </MuralSection>
       </div>
     </div>
+  );
+}
+
+export interface PostItProps {
+  /** Classes de fundo pastel (ex.: `bg-amber-200`). */
+  bg: string;
+  /** Classe de rotação determinística (≤ 2°). */
+  rotate: string;
+  /** Quando definido, o post-it é um `<button>` focável (AC-049). */
+  onClick?: () => void;
+  testId?: string;
+  className?: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Post-it individual do mural (REQ-030/REQ-033): fita adesiva decorativa,
+ * sombra, rotação e hover que endireita (neutralizado com
+ * `prefers-reduced-motion` — RNF-010).
+ */
+function PostIt({
+  bg,
+  rotate,
+  onClick,
+  testId,
+  className,
+  children,
+}: PostItProps) {
+  const base = `relative w-full rounded-md p-3 text-left shadow-sm transition-transform hover:rotate-0 hover:shadow-md motion-reduce:transition-none motion-reduce:hover:rotate-0 ${bg} ${rotate} ${className ?? ""}`;
+  const tape = (
+    <span
+      aria-hidden="true"
+      className="absolute -top-1.5 left-1/2 h-3 w-10 -translate-x-1/2 rotate-[-1deg] rounded-sm bg-white/40 shadow-sm"
+    />
+  );
+  if (onClick !== undefined) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        data-testid={testId}
+        className={base}
+      >
+        {tape}
+        {children}
+      </button>
+    );
+  }
+  return (
+    <div data-testid={testId} className={base}>
+      {tape}
+      {children}
+    </div>
+  );
+}
+
+interface MuralSectionProps {
+  id: string;
+  title: string;
+  icon: LucideIcon;
+  loading: boolean;
+  empty: string;
+  children: React.ReactNode;
+}
+
+/**
+ * Grupo rotulado do mural (REQ-033): heading semântico (preserva o e2e de
+ * cinco elementos), grid responsivo de post-its e estados de
+ * carregamento/vazio.
+ */
+function MuralSection({
+  id,
+  title,
+  icon: Icon,
+  loading,
+  empty,
+  children,
+}: MuralSectionProps) {
+  const items = Children.toArray(children);
+  return (
+    <section aria-labelledby={id} className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <Icon className="size-4" aria-hidden="true" />
+        </span>
+        <h2
+          id={id}
+          className="text-sm font-semibold uppercase tracking-wide text-muted-foreground"
+        >
+          {title}
+        </h2>
+      </div>
+      {loading ? (
+        <div
+          className="grid items-start gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-3"
+          aria-hidden="true"
+        >
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+          <Skeleton className="h-24" />
+        </div>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{empty}</p>
+      ) : (
+        <ul className="grid items-start gap-4 pt-2 sm:grid-cols-2 xl:grid-cols-3">
+          {children}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -238,10 +375,8 @@ function formatDateTime(value: string): string {
 /**
  * Paleta e rotações determinísticas dos post-its (REQ-030/AC-046):
  * ciclo por índice (`i % 4`), sem aleatoriedade em render. Rotações
- * ≤ 2° para não prejudicar leitura/foco (REQ-032).
- *
- * Ajuste visual do PO (2026-12-09): tons `*-200` em vez de `*-100`
- * (pastel anterior considerado muito claro).
+ * ≤ 2° para não prejudicar leitura/foco (RNF-010). Tons `*-200`
+ * (ajuste visual do PO, 2026-12-09).
  */
 const POST_IT_STYLES = [
   { bg: "bg-amber-200", rotate: "rotate-[-2deg]" },
@@ -250,56 +385,7 @@ const POST_IT_STYLES = [
   { bg: "bg-emerald-200", rotate: "rotate-[2deg]" },
 ] as const;
 
-export interface DashboardSectionProps {
-  id: string;
-  title: string;
-  icon: LucideIcon;
-  loading: boolean;
-  empty: string;
-  children: React.ReactNode;
-}
-
-/**
- * Card de seção do dashboard com cabeçalho (ícone + título + contagem) e
- * corpo com skeletons de carregamento ou estado vazio.
- */
-function DashboardSection({
-  id,
-  title,
-  icon: Icon,
-  loading,
-  empty,
-  children,
-}: DashboardSectionProps) {
-  const items = Children.toArray(children);
-  return (
-    <Card className="gap-0 py-0">
-      <div className="flex items-center gap-2 border-b px-4 py-3">
-        <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        <h2 id={id} className="text-sm font-semibold">
-          {title}
-        </h2>
-        {!loading && items.length > 0 && (
-          <Badge variant="secondary" className="ml-auto">
-            {items.length}
-          </Badge>
-        )}
-      </div>
-      <div className="p-3">
-        {loading ? (
-          <div className="space-y-2" aria-hidden="true">
-            <Skeleton className="h-11" />
-            <Skeleton className="h-11" />
-            <Skeleton className="h-11" />
-          </div>
-        ) : items.length === 0 ? (
-          <p className="px-1 py-3 text-sm text-muted-foreground">{empty}</p>
-        ) : (
-          <ul className="space-y-2">{children}</ul>
-        )}
-      </div>
-    </Card>
-  );
+/** Estilo determinístico do post-it para o índice da lista. */
+function styleFor(index: number) {
+  return POST_IT_STYLES[index % POST_IT_STYLES.length];
 }

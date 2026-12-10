@@ -46,7 +46,8 @@ class DashboardAgentResponse(BaseModel):
 
 
 class DashboardScheduleRunResponse(BaseModel):
-    """Última execução concluída de agendamento (REQ-028)."""
+    # SDD: REQ-028, REQ-035, RNF-009
+    """Últimas execuções de agendamento (REQ-028/REQ-035)."""
 
     id: UUID
     schedule_id: UUID
@@ -54,6 +55,12 @@ class DashboardScheduleRunResponse(BaseModel):
     scheduled_at: datetime
     finished_at: datetime
     summary: str = Field(description="Resumo da execução (vazio se ausente).")
+    # Campos aditivos da feature dashboard-mural-postits (RNF-009).
+    status: str = Field(description="Status da execução (CONCLUIDA/FALHOU).")
+    error: str | None = Field(
+        default=None,
+        description="Motivo da falha (preenchido em FALHOU).",
+    )
 
 
 class DashboardResponse(BaseModel):

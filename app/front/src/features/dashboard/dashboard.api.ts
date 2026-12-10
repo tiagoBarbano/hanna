@@ -39,7 +39,7 @@ export const dashboardAgentSchema = z.object({
   run_status: z.string(),
 });
 
-/** Última execução concluída de agendamento (REQ-028). */
+/** Última execução de agendamento (REQ-028; status/error via REQ-035). */
 export const dashboardScheduleRunSchema = z.object({
   id: z.string(),
   schedule_id: z.string(),
@@ -47,6 +47,8 @@ export const dashboardScheduleRunSchema = z.object({
   scheduled_at: z.string(),
   finished_at: z.string(),
   summary: z.string(),
+  status: z.string(),
+  error: z.string().nullable(),
 });
 
 export const dashboardResponseSchema = z.object({

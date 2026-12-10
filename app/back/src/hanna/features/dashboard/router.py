@@ -83,6 +83,8 @@ async def get_dashboard(
                 scheduled_at=item.scheduled_at,
                 finished_at=item.finished_at,
                 summary=item.summary,
+                status=item.status,
+                error=item.error,
             )
             for item in view.recent_schedule_runs
         ],

@@ -151,29 +151,35 @@ class TestRecentScheduleRuns:
         status: str,
         minutes_ago: int,
         result: dict[str, Any] | None,
+        error: str | None = None,
     ) -> UUID:
         async with pool.connection() as conn:
             return await conn.fetchval(
                 "INSERT INTO schedule_runs "
-                "(schedule_id, scheduled_at, status, result, finished_at) "
-                "VALUES ($1, now() - ($2 || ' minutes')::interval, $3, $4::jsonb, "
-                "now() - ($2 || ' minutes')::interval) RETURNING id",
+                "(schedule_id, scheduled_at, status, result, error, finished_at) "
+                "VALUES ($1, now() - ($2 || ' minutes')::interval, $3, "
+                "$4::jsonb, $5, now() - ($2 || ' minutes')::interval) "
+                "RETURNING id",
                 schedule_id,
                 str(minutes_ago),
                 status,
                 # O codec jsonb do asyncpg serializa o dict — passar string
                 # pré-serializada geraria string JSON dupla.
                 result,
+                error,
             )
 
-    # SDD: REQ-028, AC-041, AC-042
+    # SDD: REQ-028, AC-041, AC-042, REQ-035, AC-048
     async def test_recent_schedule_runs_order_limit_and_coalesce(
         self, pool: DatabasePool
     ) -> None:
-        """Ordem por conclusão, limite 5, FALHOU fora e COALESCE de summary."""
+        """Ordem por conclusão, limite 5, FALHOU entra com error, COALESCE.
+
+        CANCELADA e pendentes continuam fora (REQ-035).
+        """
         schedule_id = await self._seed_schedule(pool)
-        # 7 execuções concluídas (espera-se exatamente as 5 mais recentes).
-        for minutes_ago in range(1, 8):
+        # 6 execuções concluídas (com a falha, esperam-se as 5 mais recentes).
+        for minutes_ago in range(1, 7):
             await self._insert_run(
                 pool,
                 schedule_id=schedule_id,
@@ -189,30 +195,46 @@ class TestRecentScheduleRuns:
             minutes_ago=60,
             result=None,
         )
-        # 1 falhada (não deve aparecer — QO-012).
+        # 1 falhada na hora atual — a mais recente (REQ-035: entra no mural
+        # com status e motivo persistido; V-02).
         await self._insert_run(
             pool,
             schedule_id=schedule_id,
             status="FALHOU",
             minutes_ago=0,
             result=None,
+            error="gateway indisponível",
+        )
+        # 1 cancelada (continua fora — nunca aparece).
+        await self._insert_run(
+            pool,
+            schedule_id=schedule_id,
+            status="CANCELADA",
+            minutes_ago=2,
+            result={"summary": "resumo cancelada"},
         )
 
         repository = DashboardRepository(pool)
         runs = await repository.recent_schedule_runs()
 
-        assert len(runs) == 5  # AC-042: limite 5
+        assert len(runs) == 5  # AC-042/AC-048: limite 5
         finished = [run.finished_at for run in runs]
         assert finished == sorted(finished, reverse=True)  # mais recente primeiro
-        assert runs[0].summary == "resumo 1"  # AC-041: resumo presente
+        # A falha é a mais recente e traz status + motivo persistido.
+        assert runs[0].status == "FALHOU"
+        assert runs[0].error == "gateway indisponível"
+        assert runs[1].summary == "resumo 1"  # AC-041: resumo presente
         assert all(run.schedule_title == "Dashboard test" for run in runs)
+        assert all(run.status != "CANCELADA" for run in runs)
 
-        # COALESCE: a execução sem summary aparece como string vazia.
+        # COALESCE: sem summary (falha e a sem result), CANCELADA ausente.
         without_summary = await repository.recent_schedule_runs(limit=10)
+        assert len(without_summary) == 8  # 6 + 1 sem result + 1 falhada
+        assert all(run.status != "CANCELADA" for run in without_summary)
         no_summary = [run for run in without_summary if run.summary == ""]
-        assert len(no_summary) == 1
+        assert len(no_summary) == 2  # a falhada (sem result) e a sem result
 
-    # SDD: RNF-007, AC-043
+    # SDD: RNF-007, AC-043, AC-051
     async def test_service_degrades_gracefully_on_repository_failure(
         self, pool: DatabasePool, monkeypatch: pytest.MonkeyPatch
     ) -> None:

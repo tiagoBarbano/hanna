@@ -59,7 +59,7 @@ class ActiveAgent:
 
 @dataclass(frozen=True)
 class DashboardScheduleRun:
-    """Última execução concluída de agendamento para o dashboard (REQ-028)."""
+    """Últimas execuções de agendamento para o dashboard (REQ-028/REQ-035)."""
 
     id: UUID
     schedule_id: UUID
@@ -67,6 +67,8 @@ class DashboardScheduleRun:
     scheduled_at: datetime
     finished_at: datetime
     summary: str
+    status: str
+    error: str | None
 
 
 class DashboardRepository:
@@ -161,19 +163,23 @@ class DashboardRepository:
     async def recent_schedule_runs(
         self, *, limit: int = 5
     ) -> list[DashboardScheduleRun]:
-        """Últimas execuções concluídas de agendamentos (REQ-028).
+        # SDD: REQ-028, REQ-035, AC-042, AC-048
+        """Últimas execuções de agendamentos para o dashboard.
 
-        Mais recentes primeiro (``finished_at DESC``); o resumo vem de
-        ``result->>'summary'`` com COALESCE (execuções antigas podem não
-        ter summary — análise §3).
+        Inclui CONCLUIDA e FALHOU (REQ-035 — falhas destacadas no mural;
+        CANCELADA e pendentes continuam fora). Mais recentes primeiro
+        (``finished_at DESC``); o resumo vem de ``result->>'summary'``
+        com COALESCE e o motivo de falha de ``error`` (V-02 da
+        validação do plano).
         """
         query = (
             "SELECT r.id, r.schedule_id, s.title AS schedule_title, "
-            "r.scheduled_at, r.finished_at, "
+            "r.scheduled_at, r.finished_at, r.status, r.error, "
             "COALESCE(r.result->>'summary', '') AS summary "
             "FROM schedule_runs r "
             "JOIN schedules s ON s.id = r.schedule_id "
-            "WHERE r.status = 'CONCLUIDA' AND r.finished_at IS NOT NULL "
+            "WHERE r.status IN ('CONCLUIDA', 'FALHOU') "
+            "AND r.finished_at IS NOT NULL "
             "ORDER BY r.finished_at DESC, r.id DESC LIMIT $1"
         )
         async with self._pool.connection() as conn:
@@ -187,5 +193,7 @@ class DashboardRepository:
                 scheduled_at=row["scheduled_at"],
                 finished_at=row["finished_at"],
                 summary=row["summary"],
+                status=row["status"],
+                error=row["error"],
             ),
         )
