@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "consulta-web-agente",
+  "title": "Consulta à internet pelo agente com aprovação por domínio",
+  "project": "hanna",
+  "createdAt": "2026-12-10T12:33:40Z",
+  "updatedAt": "2026-12-10T12:33:42Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/consulta-web-agente/specification.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "approved",
+      "updatedAt": "2026-12-10T12:33:42Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/specification.md (aprovacao explicita na conversa de 2026-12-10; Opcao B escolhida pelo PO; QO-020..023 adotados como defaults propostos sem objecao)"
+      ],
+      "approver": "Tiago Ventura"
+    },
+    "analysis": {
+      "status": "not_started"
+    },
+    "implementationPlan": {
+      "status": "not_started"
+    },
+    "planValidation": {
+      "status": "not_started"
+    },
+    "implementation": {
+      "status": "not_started"
+    },
+    "testing": {
+      "status": "not_started"
+    },
+    "traceability": {
+      "status": "not_started"
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-10T12:33:40Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'consulta-web-agente'"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:41Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:42Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/specification.md (aprovacao explicita na conversa de 2026-12-10; Opcao B escolhida pelo PO; QO-020..023 adotados como defaults propostos sem objecao)"
+      ]
+    }
+  ]
+}
