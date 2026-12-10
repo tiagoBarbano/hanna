@@ -51,6 +51,13 @@ export const dashboardScheduleRunSchema = z.object({
   error: z.string().nullable(),
 });
 
+/** Digest do dia (digest-diario-mural — REQ-051/AC-065). */
+export const dashboardDigestSchema = z.object({
+  status: z.string(),
+  content: z.string().nullable(),
+  generated_at: z.string(),
+});
+
 export const dashboardResponseSchema = z.object({
   greeting: z.string(),
   activities_in_progress: z.array(dashboardActivitySchema),
@@ -59,6 +66,8 @@ export const dashboardResponseSchema = z.object({
   active_agents: z.array(dashboardAgentSchema),
   // Campo aditivo (REQ-028): tolerante a back sem o campo.
   recent_schedule_runs: z.array(dashboardScheduleRunSchema).default([]),
+  // Campo aditivo (REQ-051): tolerante a back sem o campo; null = sem post-it.
+  digest: dashboardDigestSchema.nullable().default(null),
 });
 
 export type DashboardResponse = z.infer<typeof dashboardResponseSchema>;

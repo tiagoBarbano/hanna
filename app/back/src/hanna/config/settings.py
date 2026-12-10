@@ -293,6 +293,17 @@ class Settings(BaseSettings):
             "(0 desliga; demais são auditadas como saltos)."
         ),
     )
+    # Digest diário no mural (digest-diario-mural).
+    # SDD: REQ-051, RNF-011
+    digest_interval_seconds: float = Field(
+        default=3600.0,
+        gt=0,
+        le=86400,
+        description=(
+            "Intervalo de regeneração do digest do dia no worker (QO-002; "
+            "default 1 h)."
+        ),
+    )
     schedules_commands_enabled: bool = Field(
         default=False,
         description=(

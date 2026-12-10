@@ -41,6 +41,7 @@ from hanna.features.conversations.repository import (
 )
 from hanna.features.conversations.router import router as conversations_router
 from hanna.features.conversations.service import ConversationService
+from hanna.features.dashboard.digest_repository import DigestRepository
 from hanna.features.dashboard.repository import DashboardRepository
 from hanna.features.dashboard.router import router as dashboard_router
 from hanna.features.dashboard.service import DashboardService
@@ -225,8 +226,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Dashboard — cinco elementos do REQ-013 (passo 12).
     # SDD: REQ-013, AC-014
+    # SDD: REQ-051, AC-065 (digest-diario-mural — campo aditivo)
     dashboard_service = DashboardService(
-        DashboardRepository(pool), username=settings.single_user_username
+        DashboardRepository(pool),
+        username=settings.single_user_username,
+        digests=DigestRepository(pool),
     )
 
     # Ponto único de divulgação de dados externos (passo 12).

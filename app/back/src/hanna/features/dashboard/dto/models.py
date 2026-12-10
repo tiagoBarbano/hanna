@@ -63,6 +63,18 @@ class DashboardScheduleRunResponse(BaseModel):
     )
 
 
+class DigestResponse(BaseModel):
+    # SDD: REQ-049, REQ-051, AC-065, RNF-009
+    """Digest do dia (campo aditivo do contrato do dashboard)."""
+
+    status: str = Field(description="Status do digest (CONCLUIDA/FALHOU).")
+    content: str | None = Field(
+        default=None,
+        description="Parágrafo do resumo (preenchido em CONCLUIDA).",
+    )
+    generated_at: datetime = Field(description="Horário de geração.")
+
+
 class DashboardResponse(BaseModel):
     """Resposta do dashboard — cinco elementos do REQ-013/AC-014."""
 
@@ -84,5 +96,12 @@ class DashboardResponse(BaseModel):
         description=(
             "Últimas execuções concluídas de agendamentos (REQ-028); "
             "campo aditivo com default vazio."
+        ),
+    )
+    digest: DigestResponse | None = Field(
+        default=None,
+        description=(
+            "Digest do dia (digest-diario-mural); campo aditivo com "
+            "default null (AC-065)."
         ),
     )

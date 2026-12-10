@@ -15,6 +15,7 @@ from hanna.features.dashboard.dto import (
     DashboardResponse,
     DashboardScheduleRunResponse,
     DashboardTaskResponse,
+    DigestResponse,
 )
 from hanna.features.dashboard.service import DashboardService, DashboardView
 
@@ -88,4 +89,13 @@ async def get_dashboard(
             )
             for item in view.recent_schedule_runs
         ],
+        digest=(
+            DigestResponse(
+                status=view.digest.status,
+                content=view.digest.content,
+                generated_at=view.digest.generated_at,
+            )
+            if view.digest is not None
+            else None
+        ),
     )

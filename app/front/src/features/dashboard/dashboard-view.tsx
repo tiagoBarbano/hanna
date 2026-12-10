@@ -28,6 +28,7 @@ import {
  *
  * SDD: REQ-033, REQ-034, REQ-035, RNF-009, RNF-010, AC-047, AC-048, AC-049, AC-050, AC-051 (dashboard-mural-postits)
  * SDD: REQ-028, REQ-029, REQ-030, REQ-031, REQ-032, RNF-008, AC-044, AC-045, AC-046 (features anteriores consolidadas neste componente)
+ * SDD: REQ-049, AC-064, AC-065, RNF-012 (digest-diario-mural)
  *
  * Preserva headings/testids do e2e dashboard-five-elements.
  */
@@ -81,6 +82,27 @@ export function DashboardView() {
           Visão geral da sua área de trabalho.
         </p>
       </PostIt>
+
+      {/* Digest do dia como post-it de destaque (REQ-049/AC-064); só
+          aparece com conteúdo CONCLUIDA (REQ-051). */}
+      {data?.digest?.content ? (
+        <PostIt
+          bg="bg-sky-200"
+          rotate="rotate-[1deg]"
+          className="mx-auto max-w-2xl p-5"
+          testId="dashboard-digest"
+        >
+          <h2 className="text-base font-semibold text-slate-900">
+            Resumo do dia
+          </h2>
+          <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-800">
+            {data.digest.content}
+          </p>
+          <p className="mt-1 text-xs text-slate-700">
+            Gerado localmente • {formatDateTime(data.digest.generated_at)}
+          </p>
+        </PostIt>
+      ) : null}
 
       {error !== null && (
         <p role="alert" className="text-sm text-destructive">

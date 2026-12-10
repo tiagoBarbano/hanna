@@ -45,6 +45,8 @@ from hanna.features.conversations.service import (
     ASSISTANT_TURN_JOB_KIND,
     ConversationService,
 )
+from hanna.features.dashboard.digest_repository import DigestRepository
+from hanna.features.dashboard.digest_runner import DigestRunner
 from hanna.features.external_sites.repository import (
     ExternalSiteRepository,
     RepositorySiteResolver,
@@ -274,6 +276,15 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         gateway=external_fetch_gateway,
     )
 
+    # Digest diário no mural (digest-diario-mural — REQ-051): regenera o
+    # resumo do dia por inferência local (RN-024) a cada hora (QO-002).
+    digest_runner = DigestRunner(
+        digests=DigestRepository(pool),
+        inference=inference_client,
+        activities=activity_service,
+        audit=audit_repository,
+    )
+
     handlers: dict[str, JobHandler] = {
         ASSISTANT_TURN_JOB_KIND: turn_runner.run,
         AGENT_RUN_JOB: agent_runner.run,
@@ -294,6 +305,8 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         schedule_service=(schedule_service if settings.schedules_enabled else None),
         sweep_interval_seconds=settings.schedules_sweep_interval_seconds,
         proposal_executor=proposal_executor,
+        digest_runner=digest_runner,
+        digest_interval_seconds=settings.digest_interval_seconds,
     )
 
     return WorkerComponents(

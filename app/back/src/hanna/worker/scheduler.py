@@ -17,6 +17,7 @@ from hanna.features.chat.proposal_executor import (
     PROPOSAL_SWEEP_INTERVAL_SECONDS,
     ProposalExecutor,
 )
+from hanna.features.dashboard.digest_runner import DigestRunner
 from hanna.features.schedules.service import ScheduleService
 from hanna.shared.logging import get_logger
 
@@ -33,6 +34,9 @@ SCHEDULES_SWEEP_JOB_ID = "schedules_sweep"
 
 #: Nome estável do job de varredura de propostas do chat (chat-que-age).
 PROPOSAL_SWEEP_JOB_ID = "proposal_sweep"
+
+#: Nome estável do job do digest diário (digest-diario-mural).
+DIGEST_JOB_ID = "digest_daily"
 
 
 async def reconcile_expirations(approval_service: ApprovalService) -> int:
@@ -64,18 +68,31 @@ async def run_proposal_sweep(executor: ProposalExecutor) -> int:
     return await executor.sweep()
 
 
+async def run_digest_daily(runner: DigestRunner) -> None:
+    """Regenera o digest do dia (digest-diario-mural — QO-002).
+
+    Idempotente por data (upsert em ``daily_digests``); falha de
+    inferência vira registro ``FALHOU`` e a próxima hora tenta de novo
+    (REQ-052).
+    """
+    await runner.run()
+
+
 def build_scheduler(
     approval_service: ApprovalService,
     *,
     schedule_service: ScheduleService | None = None,
     sweep_interval_seconds: float = 30.0,
     proposal_executor: ProposalExecutor | None = None,
+    digest_runner: DigestRunner | None = None,
+    digest_interval_seconds: float = 3600.0,
 ) -> AsyncIOScheduler:
     """Cria o scheduler com reconciliação (30 s), varredura de agendamentos
-    (``HANNA_SCHEDULES_ENABLED``) e, opcionalmente, a varredura de
-    propostas do chat (``chat-que-age``).
+    (``HANNA_SCHEDULES_ENABLED``), varredura de propostas do chat
+    (``chat-que-age``) e, opcionalmente, o digest diário
+    (``digest-diario-mural`` — QO-002).
 
-    Os três jobs usam ``misfire_grace_time=None``: são varreduras
+    Os jobs usam ``misfire_grace_time=None``: são varreduras
     idempotentes que devem executar sempre que o gatilho dispara. O default
     do APScheduler (1 s) descarta ciclos inteiros em hosts com deriva de
     relógio (observado em validação: ~2,2 s de atraso por ciclo fazia o
@@ -112,6 +129,18 @@ def build_scheduler(
             seconds=PROPOSAL_SWEEP_INTERVAL_SECONDS,
             id=PROPOSAL_SWEEP_JOB_ID,
             kwargs={"executor": proposal_executor},
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=None,
+        )
+    if digest_runner is not None:
+        scheduler.add_job(
+            run_digest_daily,
+            "interval",
+            seconds=digest_interval_seconds,
+            id=DIGEST_JOB_ID,
+            kwargs={"runner": digest_runner},
             replace_existing=True,
             max_instances=1,
             coalesce=True,

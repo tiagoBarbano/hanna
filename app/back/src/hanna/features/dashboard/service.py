@@ -10,6 +10,10 @@ ativos. Nenhuma regra de escrita: apenas leitura/agregação.
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from hanna.features.dashboard.digest_repository import (
+    DigestRepository,
+    TodayDigest,
+)
 from hanna.features.dashboard.repository import (
     ActiveAgent,
     DashboardActivity,
@@ -33,16 +37,23 @@ class DashboardView:
     notifications: list[DashboardNotification] = field(default_factory=list)
     active_agents: list[ActiveAgent] = field(default_factory=list)
     recent_schedule_runs: list[DashboardScheduleRun] = field(default_factory=list)
+    # Digest do dia (digest-diario-mural — AC-065); None quando ausente.
+    digest: TodayDigest | None = None
 
 
 class DashboardService:
     """Montagem da visão geral da assistente (REQ-013)."""
 
     def __init__(
-        self, repository: DashboardRepository, *, username: str = "owner"
+        self,
+        repository: DashboardRepository,
+        *,
+        username: str = "owner",
+        digests: DigestRepository | None = None,
     ) -> None:
         self._repository = repository
         self._username = username
+        self._digests = digests
 
     async def assemble(self, *, now: datetime | None = None) -> DashboardView:
         """Agrupa os cinco elementos do dashboard (AC-014).
@@ -59,7 +70,24 @@ class DashboardService:
             notifications=await self._repository.notifications(),
             active_agents=await self._repository.active_agents(),
             recent_schedule_runs=await self._recent_schedule_runs(),
+            digest=await self._today_digest(),
         )
+
+    async def _today_digest(self) -> TodayDigest | None:
+        """Digest do dia (REQ-051) com degradação graciosa.
+
+        Ausente, ``FALHOU`` ou erro de leitura viram ``None`` — o mural
+        segue renderizando sem o post-it (RNF-011; padrão RNF-007).
+        """
+        if self._digests is None:
+            return None
+        try:
+            return await self._digests.today_digest(
+                day=datetime.now().astimezone().date()
+            )
+        except Exception:  # noqa: BLE001 — degradação graciosa
+            logger.exception("falha ao carregar digest do dia")
+            return None
 
     async def _recent_schedule_runs(self) -> list[DashboardScheduleRun]:
         """Últimas execuções concluídas (REQ-028) com degradação graciosa.

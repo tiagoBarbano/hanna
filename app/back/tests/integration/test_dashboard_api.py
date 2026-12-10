@@ -104,7 +104,8 @@ class TestDashboardFiveElements:
         assert agent_entry["run_id"] == str(run_id)
         assert agent_entry["run_status"] == "QUEUED"
 
-        # Contrato estrutural: as chaves do dashboard (REQ-013 + REQ-028).
+        # Contrato estrutural: as chaves do dashboard (REQ-013 + REQ-028 +
+        # digest-diario-mural).
         assert set(body) == {
             "greeting",
             "activities_in_progress",
@@ -112,8 +113,11 @@ class TestDashboardFiveElements:
             "notifications",
             "active_agents",
             "recent_schedule_runs",
+            "digest",
         }
         assert body["recent_schedule_runs"] == []
+        # Sem digest do dia ainda: campo aditivo nulo (AC-065).
+        assert body["digest"] is None
 
     # SDD: REQ-013, AC-014
     async def test_dashboard_service_uses_repository(self, pool: DatabasePool) -> None:

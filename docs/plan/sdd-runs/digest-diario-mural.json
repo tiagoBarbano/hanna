@@ -5,11 +5,12 @@
   "title": "Digest diário no mural",
   "project": "hanna",
   "createdAt": "2026-12-10T14:56:05Z",
-  "updatedAt": "2026-12-10T14:56:14Z",
+  "updatedAt": "2026-12-10T14:56:19Z",
   "artifacts": {
     "specification": "docs/domains/hanna/digest-diario-mural/specification.md",
     "analysis": "docs/domains/hanna/digest-diario-mural/analysis.md",
-    "implementationPlan": "docs/domains/hanna/digest-diario-mural/implementation-plan.md"
+    "implementationPlan": "docs/domains/hanna/digest-diario-mural/implementation-plan.md",
+    "traceability": "docs/domains/hanna/digest-diario-mural/traceability.md"
   },
   "stages": {
     "specification": {
@@ -37,17 +38,26 @@
       "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T14:56:14Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T14:56:16Z",
       "evidence": [
-        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
-      ]
+        "docs/domains/hanna/digest-diario-mural/plan-validation.md (veredito APROVADO COM RESSALVAS, V-01..V-06 incorporadas ao plano; aprovação explícita na conversa, 2026-12-10)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T14:56:18Z",
+      "evidence": [
+        "Passos 1-7 do plano implementados: migration v013 (daily_digests), DigestRepository, DigestRunner, wiring worker (job digest_daily, flags dos sweeps), contrato aditivo digest no dashboard, post-it no front, testes (14 novos; 422/422 pytest; ruff/mypy limpos; e2e dashboard 5/5). Evidências: docs/domains/hanna/digest-diario-mural/testing-evidence.md"
+      ]
     },
     "testing": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T14:56:19Z",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "traceability": {
       "status": "not_started"
@@ -158,6 +168,56 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:15Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:16Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/digest-diario-mural/plan-validation.md (veredito APROVADO COM RESSALVAS, V-01..V-06 incorporadas ao plano; aprovação explícita na conversa, 2026-12-10)"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:17Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:18Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Passos 1-7 do plano implementados: migration v013 (daily_digests), DigestRepository, DigestRunner, wiring worker (job digest_daily, flags dos sweeps), contrato aditivo digest no dashboard, post-it no front, testes (14 novos; 422/422 pytest; ruff/mypy limpos; e2e dashboard 5/5). Evidências: docs/domains/hanna/digest-diario-mural/testing-evidence.md"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:19Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]

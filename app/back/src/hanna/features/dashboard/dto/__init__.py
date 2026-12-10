@@ -7,6 +7,7 @@ from hanna.features.dashboard.dto.models import (
     DashboardResponse,
     DashboardScheduleRunResponse,
     DashboardTaskResponse,
+    DigestResponse,
 )
 
 __all__ = [
@@ -16,4 +17,5 @@ __all__ = [
     "DashboardResponse",
     "DashboardScheduleRunResponse",
     "DashboardTaskResponse",
+    "DigestResponse",
 ]
