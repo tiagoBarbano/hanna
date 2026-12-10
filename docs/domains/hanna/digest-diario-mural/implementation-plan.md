@@ -23,12 +23,14 @@
 
 ## 1. Passos de implementação
 
-### Passo 1 — Migration `v013__daily_digests.sql` (REQ-051)
+### Passo 1 — Migration `v013` (REQ-051) — [V-02]
 
-Nova migration forward-only (mesmo padrão de `v012`): tabela `daily_digests`
-com `day DATE PRIMARY KEY`, `status VARCHAR` (`CONCLUIDA`/`FALHOU`),
-`content TEXT NULL`, `error TEXT NULL`, `generated_at TIMESTAMPTZ`,
-`created_at`. Sem FKs obrigatórias.
+Nova migration forward-only com **dois arquivos** (mesmo padrão de
+`v012`): `versions/v013_V013.py` + `versions/sql/V013__daily_digests.sql`
+(V maiúsculo). Tabela `daily_digests` com `day DATE PRIMARY KEY`,
+`status VARCHAR` (`CONCLUIDA`/`FALHOU`), `content TEXT NULL`,
+`error TEXT NULL`, `generated_at TIMESTAMPTZ`, `created_at`. Sem FKs
+obrigatórias.
 
 ### Passo 2 — Backend: repositório do digest (REQ-050)
 
@@ -37,7 +39,10 @@ Novo módulo `src/hanna/features/dashboard/digest_repository.py` com:
 - `today_facts(...)`: consultas com limites (10 por seção) para
   `schedule_runs` do dia (CONCLUIDA/FALHOU, com título e status),
   `activities` do dia (kind/status/summary), `notifications` do dia
-  (kind/message truncado), `tasks` (prazo = hoje + prioritárias abertas);
+  (kind/message truncado), `tasks` (prazo = hoje + prioritárias abertas)
+  e **propostas de ação do dia** (REQ-050 — [V-01]: `approval_requests`
+  com `operation='chat_proposal'`, apenas metadados: kind da ação,
+  status e horário; nunca o payload completo);
 - `upsert_digest(day, status, content, error)`: `INSERT ... ON CONFLICT
   (day) DO UPDATE`;
 - `today_digest()`: leitura do registro do dia (`content` quando
@@ -49,12 +54,14 @@ Novo módulo `src/hanna/features/dashboard/digest_repository.py` com:
 
 - monta prompt curto com os fatos do dia (só metadados/títulos/status);
 - `InferenceClient.complete(..., max_tokens=300)`;
-- valida saída: string não vazia, ≤ 600 caracteres (trunca com segurança
-  se exceder levemente);
+- valida saída ([V-05], regra fixada): string vazia → status `FALHOU`
+  (nada é persistido como conteúdo); acima de 600 caracteres → truncar
+  respeitando fronteira de palavras;
 - upsert `CONCLUIDA` com conteúdo ou `FALHOU` com motivo (nunca com dados
   sensíveis);
 - registra atividade `digest_daily` (CONCLUIDA/FALHOU) no padrão de
-  `consult_runner`;
+  `consult_runner` **e registro em `audit_logs`** ([V-03], disponível no
+  worker), sem conteúdo do prompt no corpo da auditoria;
 - log apenas metadados (status, contagens, duração); nunca o prompt ou o
   conteúdo do usuário (RN-017 por analogia).
 
@@ -63,14 +70,21 @@ Novo módulo `src/hanna/features/dashboard/digest_repository.py` com:
 - `scheduler.py`: job `digest_daily` opcional (parâmetro `digest_runner`),
   intervalo `HANNA_DIGEST_INTERVAL_SECONDS` (default 3600), mesmos flags
   dos sweeps;
-- `__main__.py`: instancia `DigestRunner` (reusa `InferenceClient` do
-  bootstrap) e passa ao `build_scheduler`;
+- `__main__.py`: instancia `DigestRunner` com o `InferenceClient`
+  composto em `compose_worker` ([V-02]: a composição vive em
+  `compose_worker`/`__main__.py`, não em `bootstrap.py`) e passa ao
+  `build_scheduler`;
+- wiring completo ([V-04]): campo `digest_interval_seconds` em
+  `settings.py` (prefixo `HANNA_`, default 3600), injeção das
+  dependências do digest no `DashboardService` em `main.py` (linha ~228,
+  junto das demais injeções) e documentação da env em `.env.example`.
 - constante `DIGEST_JOB = "digest_daily"` exportada do runner (mesmo
   padrão de `CHAT_CONSULT_JOB`).
 
 ### Passo 5 — Backend: contrato do dashboard (REQ-051/AC-065)
 
-- `dto.py`: `DigestResponse(status, content, generated_at)` + campo
+- pacote `dto/` ([V-02]: `models.py` + `__init__.py`, não `dto.py`
+  único): `DigestResponse(status, content, generated_at)` + campo
   `digest: DigestResponse | None = None` em `DashboardResponse`;
 - `service.py`: `DashboardView` ganha `digest`; `assemble()` lê
   `today_digest()` (null quando ausente/FALHOU/erro de leitura — o mural
@@ -95,7 +109,9 @@ Novo módulo `src/hanna/features/dashboard/digest_repository.py` com:
 - Integration: contrato `GET /api/v1/dashboard` com e sem digest (campo
   aditivo/null);
 - Guard RN-012: teste dedicado de que `digest_daily` não cria
-  agendamentos/tarefas/sites;
+  agendamentos/tarefas/sites ([V-06]: o scan AST vigente já cobre
+  `features/dashboard/` e `worker/`; nenhuma alteração no teste é
+  necessária — apenas o teste de regressão dedicado confirma);
 - Suíte completa (`pytest`, ruff, mypy) + lint/tsc/build do front;
 - Validação ao vivo na stack Docker: forjar dados do dia, disparar o job,
   verificar post-it no mural (AC-064..067) e documentar em
@@ -128,3 +144,4 @@ Passo 1 → Passo 2 → Passo 3 → Passo 4 → Passo 5 → Passo 6 → Passo 7
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-10 | Plano inicial (7 passos) | Agente SDD |
+| 2026-12-10 | Ressalvas V-01..V-06 da validação independente incorporadas (V-06 sem alteração de plano) | Agente SDD |
