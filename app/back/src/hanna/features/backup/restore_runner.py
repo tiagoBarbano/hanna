@@ -171,13 +171,17 @@ class RestoreRunner:
 
                 # 3) pg_restore destrutivo controlado (timeout — RNF-014).
                 #    A credencial vai apenas pelas envs libpq derivadas da
-                #    URL do banco, nunca em argv (RNF-013).
+                #    URL do banco, nunca em argv (RNF-013); o alvo é o nome
+                #    do banco (pg_restore exige --dbname explícito no
+                #    restore — validação ao vivo AC-071).
+                db_name = _pg_env(self._database_url)["PGDATABASE"]
                 restored = await self._run_command(
                     [
                         "pg_restore",
                         "--clean",
                         "--if-exists",
                         "--no-owner",
+                        f"--dbname={db_name}",
                         tmp_path,
                     ],
                     cwd=None,

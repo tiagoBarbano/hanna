@@ -10,10 +10,20 @@ ENV PYTHONUNBUFFERED=1 \
 WORKDIR /app
 
 # Ferramentas de backup/restauração (backup-restauracao — REQ-055/059):
-# pg_dump/pg_restore (postgresql-client) e gpg (gnupg) usados por
-# scripts/backup.sh (job no worker) e pelo RestoreRunner.
+# pg_dump/pg_restore e gpg (gnupg) usados por scripts/backup.sh (job no
+# worker) e pelo RestoreRunner. O cliente PG é alinhado ao servidor
+# suportado (pgvector/pgvector:pg16 — validação ao vivo AC-071: o dump
+# PG17 emitia `SET transaction_timeout`, ignorado pelo servidor PG16);
+# via repositório oficial PGDG.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client gnupg \
+    && apt-get install -y --no-install-recommends curl ca-certificates gnupg \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSLo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
     && rm -rf /var/lib/apt/lists/*
 
 # Instalação das dependências primeiro (camada cacheável).
