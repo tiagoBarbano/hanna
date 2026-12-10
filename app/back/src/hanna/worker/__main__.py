@@ -90,6 +90,25 @@ from hanna.worker.scheduler import build_scheduler
 
 logger = get_logger(__name__)
 
+#: Caminhos candidatos do ``backup.sh`` dentro do contêiner (a imagem
+#: instala o pacote via pip — o layout de árvore de origem não se aplica).
+#: Fonte de verdade no contêiner: ``/app/scripts`` (``COPY scripts`` do
+#: Dockerfile); o fallback mantém a execução a partir da árvore do repo.
+_BACKUP_SCRIPT_CANDIDATES = (
+    Path("/app/scripts/backup.sh"),
+    Path(__file__).resolve().parents[3] / "scripts" / "backup.sh",
+)
+
+
+def _default_backup_script() -> Path:
+    """Resolve o caminho de ``backup.sh`` disponível neste ambiente."""
+    for candidate in _BACKUP_SCRIPT_CANDIDATES:
+        if candidate.is_file():
+            return candidate
+    # Sem candidato: mantém o primeiro para a falha ficar explícita
+    # (fail-closed com FALHOU + notificação — AC-070).
+    return _BACKUP_SCRIPT_CANDIDATES[0]
+
 
 @dataclass(frozen=True)
 class WorkerComponents:
@@ -297,7 +316,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
     if settings.backup_enabled:
         backup_lock = asyncio.Lock()
         backup_runner = BackupRunner(
-            script_path=Path(__file__).resolve().parents[3] / "scripts" / "backup.sh",
+            script_path=_default_backup_script(),
             backup_dir=settings.backup_dir,
             passphrase_file=settings.backup_passphrase_file,
             config_file=settings.backup_config_file,

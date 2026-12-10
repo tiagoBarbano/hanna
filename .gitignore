@@ -1,6 +1,7 @@
 # Segredos e configuração local
 .env
 !.env.example
+secrets/
 
 # Python (backend)
 .venv/
