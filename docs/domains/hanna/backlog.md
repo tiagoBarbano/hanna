@@ -7,7 +7,8 @@ run com specification própria (o backlog não as aprova).
 
 ## Em andamento
 
-(nenhuma — próximo run depende de escolha do PO)
+- **`digest-diario-mural`** — em implementação concluída; aguardando gates
+  `testing`, `traceability` e `codeReview` (2026-12-10).
 
 ## Entregues (até `codeReview`)
 
@@ -23,7 +24,7 @@ run com specification própria (o backlog não as aprova).
 
 | # | Feature | Justificativa | Esforço estimado |
 |---|---------|---------------|------------------|
-| 1 | **Digest diário no mural** | Resumo local das atividades/execuções/notificações do dia como post-it de destaque; reusa o padrão visual do mural e a inferência local | Baixo |
+| 1 | ~~**Digest diário no mural**~~ | Entregue em `digest-diario-mural` (2026-12-10) | — |
 | 2 | **`comando_local` ativado** | Infraestrutura já existe (CommandService com permissão + aprovação + `tool_executions`), dormente até resolução de F-01/F-02 (sandbox GPU/segurança) e seed da ferramenta | Médio-alto |
 | 3 | **Monitoramento de pastas/arquivos** | HANNA observa pasta local, indexa documentos com os embeddings existentes (pgvector) e responde perguntas sobre os arquivos | Médio |
 | 4 | **Gatilhos além de cron** | Agendamentos por evento: arquivo novo; página mudou (reusa o gateway de conteúdo livre de `sites-conteudo-livre` para vigilância) | Médio |
