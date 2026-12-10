@@ -29,7 +29,28 @@
 
 ## 2. Validação ao vivo (stack Docker: api + worker + front + llama-server)
 
-<!-- TODO: preencher após execução de /tmp/opencode/live_consult.py -->
+Executada via API real (login single-user → conversa → turnos → detecção
+por job → aprovação → varredura → fetch → inferência local), com estado
+verificado no banco. Modelo: Qwen2.5-7B-Instruct (local, porta 8080).
+
+| AC | Resultado | Evidência |
+|----|-----------|-----------|
+| AC-063 | ✅ | Turno geral ("O que você pode fazer por mim?") → detecção `chat_proposal_detect_none`; zero propostas `consultar_site` (3 execuções independentes) |
+| AC-060 | ✅ | "consulte https://example.com…" → cartão `consultar_site` com `urls=['https://example.com']` → aprovar **sem** lembrar → job `chat_consult` CONCLUIDA ("1 fonte(s)") → resposta citando a origem; `example.com` **não** entrou na allowlist (4 execuções) |
+| AC-061 | ✅ | "consulte https://example.net…" → cartão → aprovar **com lembrar** → site na allowlist (`example.net`, `enabled=t`) → 2ª pergunta do mesmo domínio **sem novo cartão**: atividade `chat_consult_fastpath` registrada (hosts/site_ids), `cartões de consulta total=1` (run `sh_260589788001`) |
+| AC-062 | ✅ | "consulte https://localhost/admin…" → aprovar → atividade `chat_consult` **FALHOU** com `bloqueado (ssrf_blocked)`; mensagem no chat "Não foi possível consultar a internet: …"; nenhum site criado para o alvo; corpo nunca registrado |
+
+Defesas adicionais observadas ao vivo (além do escopo do AC):
+- URL com porta não-default (`localhost:8443`) rejeitada na validação de
+  URL com erro claro no chat, antes de qualquer egress;
+- fast path também observado em execuções anteriores com `example.org`
+  (domínio já na allowlist): turno direto sem cartão.
+
+Nota de ambiente: a detecção de intenção por modelo local 7B é
+não-determinística em alguns turnos (o parser e o fluxo estão corretos —
+repetições do mesmo turno geraram proposta nas demais execuções). O
+reforço do prompt de detecção (commit `4739312`) tornou o gatilho
+robusto para o caso principal.
 
 ## 3. Observações
 
