@@ -5,33 +5,75 @@
   "title": "Sites permitidos com conteúdo livre (interpretação pelo agente local) — evolução da allowlist externa",
   "project": "hanna",
   "createdAt": "2026-12-09T14:45:59Z",
-  "updatedAt": "2026-12-09T14:45:59Z",
-  "artifacts": {},
+  "updatedAt": "2026-12-09T14:46:17Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/sites-conteudo-livre/specification.md",
+    "analysis": "docs/domains/hanna/sites-conteudo-livre/analysis.md",
+    "implementationPlan": "docs/domains/hanna/sites-conteudo-livre/implementation-plan.md",
+    "traceability": "docs/domains/hanna/sites-conteudo-livre/traceability.md",
+    "independentReview": "docs/domains/hanna/sites-conteudo-livre/independent-review.md"
+  },
   "stages": {
     "specification": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-09T14:45:59Z"
+      "status": "approved",
+      "updatedAt": "2026-12-09T14:46:01Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/specification.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-09T14:46:04Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/analysis.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-09T14:46:06Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/implementation-plan.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-09T14:46:09Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-06 resolvidas na implementação; aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-09T14:46:11Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/implementation-plan.md (4 passos; V-01/V-02/V-06 incorporados)"
+      ]
     },
     "testing": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-09T14:46:13Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/testing-evidence.md"
+      ]
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-09T14:46:15Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/traceability.md"
+      ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-09T14:46:17Z",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/independent-review.md (veredito APROVADO; R-02/R-03/R-04 corrigidos pós-revisão, R-01 aceito como escolha documentada; aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -46,6 +88,186 @@
       "actor": "agente-sdd",
       "evidence": [
         "run criado via sdd/scripts/control.py new 'sites-conteudo-livre'"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:00Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:01Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/specification.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:02Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:03Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:04Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/analysis.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:05Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:06Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/implementation-plan.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:07Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:08Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/plan-validation.md (veredito APROVADO COM RESSALVAS; achados V-01..V-06)"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:09Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-06 resolvidas na implementação; aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:10Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:11Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/implementation-plan.md (4 passos; V-01/V-02/V-06 incorporados)"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:12Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:13Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/testing-evidence.md"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:14Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:15Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/traceability.md"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:16Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-09T14:46:17Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/sites-conteudo-livre/independent-review.md (veredito APROVADO; R-02/R-03/R-04 corrigidos pós-revisão, R-01 aceito como escolha documentada; aprovação explícita na conversa, 2026-12-09)"
       ]
     }
   ]

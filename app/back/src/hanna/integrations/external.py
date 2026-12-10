@@ -26,12 +26,14 @@ Qualquer integração futura passa por este mesmo ponto; a divulgação
 # SDD: RNF-004, RN-009, AC-020, AC-026
 # SDD: REQ-018, RN-011, AC-028, AC-029 (fetch_json — agendamentos)
 # SDD: REQ-025, REQ-026, REQ-027, RN-016, RN-017, RNF-005, AC-037, AC-038, AC-039
+# SDD: REQ-036, REQ-037, REQ-038, RN-020, RN-021, AC-052, AC-053
+# (conteúdo livre — caminho site)
 import asyncio
 import json
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Any, NoReturn, Protocol
+from typing import Any, Literal, NamedTuple, NoReturn, Protocol
 from uuid import UUID
 
 import httpx
@@ -45,6 +47,7 @@ from hanna.integrations.ssrf import (
     normalize_url,
     system_host_resolver,
 )
+from hanna.integrations.web_text import extract_visible_text
 from hanna.shared.events import InProcessEventBus
 from hanna.shared.exceptions import DomainError
 from hanna.shared.logging import get_logger
@@ -57,6 +60,36 @@ EXTERNAL_USED_EVENT = "ExternalDataUsed"
 #: Ações auditadas no ponto único de divulgação.
 AUDIT_ACTION_EXTERNAL_USED = "ExternalDataUsed"
 AUDIT_ACTION_EXTERNAL_BLOCKED = "ExternalDataBlocked"
+
+# SDD: REQ-038, AC-053 — corte do conteúdo de texto enviado à inferência
+# local (custo de contexto; QO-015). Aplicado APÓS a extração e o
+# truncamento de rede; ambos os cortes marcam ``truncated`` na divulgação.
+MAX_PROMPT_CONTENT_CHARS = 24_000
+
+
+class FetchResult(NamedTuple):
+    """Resultado de um GET com limites.
+
+    Attributes:
+        payload: JSON decodificado (modo ``json``) ou texto visível
+            normalizado (modo ``text``).
+        response_bytes: comprimento do corpo lido na rede, **pós-abort**
+            (no truncamento de texto, o teto atingido — V-02 da
+            validação do plano).
+        mode: ``"json"`` ou ``"text"``.
+        truncated: True quando houve corte (rede ou prompt).
+    """
+
+    payload: object
+    response_bytes: int
+    mode: Literal["json", "text"]
+    truncated: bool
+
+
+def _content_type_is_json(content_type: str) -> bool:
+    """True para ``application/json`` e sufixos ``+json`` (RFC 6839)."""
+    mime = content_type.split(";", 1)[0].strip().lower()
+    return mime == "application/json" or mime.endswith("+json")
 
 #: Statuses que motivam retry limitado do fetch externo (plano §4.3).
 _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
@@ -285,9 +318,10 @@ class ExternalDataGateway:
 
         path, query = spec.build_url(params or {})
         url = f"{spec.base_url}{path}"
-        payload, response_bytes = await self._fetch_with_limits(
-            url, query, provider=provider
-        )
+        # Registro fechado: JSON obrigatório (AC-054 — sem mudança de
+        # comportamento).
+        result = await self._fetch_with_limits(url, query, provider=provider)
+        payload, response_bytes = result.payload, result.response_bytes
 
         # Resultado registrado DEPOIS da resposta (nunca segredos); o
         # comprimento da resposta é registrado sem o corpo (RN-017/S-02).
@@ -432,12 +466,17 @@ class ExternalDataGateway:
             "external_fetch_request", provider=SITE_PROVIDER, site_id=str(site_id)
         )
 
-        payload, response_bytes = await self._fetch_with_limits(
-            normalized.url, {}, provider=SITE_PROVIDER
+        # SDD: REQ-036 — caminho site aceita conteúdo livre (content-type
+        # decide JSON ou texto); controles acima permanecem (RN-020).
+        result = await self._fetch_with_limits(
+            normalized.url, {}, provider=SITE_PROVIDER, expect="auto"
         )
+        payload = result.payload
 
         # Resultado registrado DEPOIS da resposta — sem corpo (RN-017);
-        # o comprimento da resposta é registrado (RN-017/S-02).
+        # o comprimento da resposta é registrado (RN-017/S-02) e os flags
+        # aditivos mode/truncated indicam como o conteúdo foi tratado
+        # (REQ-038; corpo nunca é registrado).
         await self._audit.record(
             actor="system",
             action=AUDIT_ACTION_EXTERNAL_USED,
@@ -448,7 +487,9 @@ class ExternalDataGateway:
                 "url": normalized.url,
                 "phase": "response",
                 "status": "ok",
-                "response_bytes": response_bytes,
+                "response_bytes": result.response_bytes,
+                "mode": result.mode,
+                "truncated": result.truncated,
             },
         )
         if self._event_bus is not None:
@@ -459,20 +500,36 @@ class ExternalDataGateway:
                     "provider": SITE_PROVIDER,
                     "site_id": str(site_id),
                     "phase": "response",
-                    "response_bytes": response_bytes,
+                    "response_bytes": result.response_bytes,
+                    "mode": result.mode,
+                    "truncated": result.truncated,
                 },
             )
         return payload
 
     async def _fetch_with_limits(
-        self, url: str, query: dict[str, str], *, provider: str
-    ) -> tuple[object, int]:
+        self,
+        url: str,
+        query: dict[str, str],
+        *,
+        provider: str,
+        expect: Literal["json", "auto"] = "json",
+    ) -> FetchResult:
         """Executa o GET com rate limit, retry limitado e teto de bytes.
 
+        ``expect="json"`` mantém o comportamento vigente (teto estrito +
+        ``json.loads`` — registro fechado, AC-054). ``expect="auto"``
+        (caminho ``site``, REQ-036): o content-type decide — JSON é
+        parseado como hoje; qualquer outro content-type entra em modo
+        texto, em que o corpo acima do teto é **truncado no teto** (não
+        mais erro — REQ-038/AC-053), HTML passa por
+        :func:`extract_visible_text` (REQ-037) e o texto final é cortado
+        em :data:`MAX_PROMPT_CONTENT_CHARS`. Em ambos os modos o corpo
+        nunca sai daqui sem processamento e nunca é persistido (RN-017).
+
         Returns:
-            ``(payload, response_bytes)`` — o comprimento da resposta em
-            bytes é devolvido para registro na divulgação (RN-017/S-02),
-            sem expor o corpo.
+            :class:`FetchResult` — payload, ``response_bytes``
+            (pós-abort), ``mode`` e ``truncated``.
         """
         limits = self._limits
         host = httpx.URL(url).host or url
@@ -510,17 +567,44 @@ class ExternalDataGateway:
                                 # resposta 3xx de um site é falha, não
                                 # condição transitória de rede.
                                 raise _NonRetryableFetchError(f"status {status}")
+                            is_json = expect == "json"
+                            content_type = response.headers.get("content-type", "")
+                            if expect == "auto":
+                                is_json = _content_type_is_json(content_type)
                             body = bytearray()
+                            truncated = False
                             async for chunk in response.aiter_bytes(65_536):
                                 body.extend(chunk)
                                 if len(body) > limits.max_response_bytes:
+                                    if expect == "auto" and not is_json:
+                                        # Modo texto: corta no teto e
+                                        # segue (REQ-038); o corte UTF-8
+                                        # parcial é resolvido na decodificação
+                                        # com ``errors="replace"`` (V-02).
+                                        del body[limits.max_response_bytes :]
+                                        truncated = True
+                                        break
                                     raise _NonRetryableFetchError(
                                         "resposta acima do teto configurado"
                                     )
-                            try:
-                                return json.loads(bytes(body)), len(body)
-                            except json.JSONDecodeError as exc:
-                                raise ExternalFetchError("resposta não é JSON") from exc
+                            if is_json:
+                                try:
+                                    payload: object = json.loads(bytes(body))
+                                except json.JSONDecodeError as exc:
+                                    raise ExternalFetchError(
+                                        "resposta não é JSON"
+                                    ) from exc
+                                return FetchResult(
+                                    payload, len(body), "json", False
+                                )
+                            # SDD: REQ-037, REQ-038 — modo texto.
+                            text = bytes(body).decode("utf-8", errors="replace")
+                            if "html" in content_type.lower():
+                                text = extract_visible_text(text)
+                            if len(text) > MAX_PROMPT_CONTENT_CHARS:
+                                text = text[:MAX_PROMPT_CONTENT_CHARS]
+                                truncated = True
+                            return FetchResult(text, len(body), "text", truncated)
                     except _NonRetryableFetchError:
                         raise
                     except (httpx.TransportError, ExternalFetchError) as exc:
