@@ -5,20 +5,26 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:31Z",
+  "updatedAt": "2026-12-10T20:28:34Z",
   "artifacts": {
-    "specification": "docs/domains/hanna/backup-restauracao/specification.md"
+    "specification": "docs/domains/hanna/backup-restauracao/specification.md",
+    "analysis": "docs/domains/hanna/backup-restauracao/analysis.md"
   },
   "stages": {
     "specification": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-10T20:28:31Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T20:28:32Z",
       "evidence": [
-        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovação confirmada na conversa em 2026-12-10 (incl. defaults QO-001..003); docs/domains/hanna/backup-restauracao/specification.md validado pelo schema"
+      ],
+      "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-10T20:28:34Z",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "implementationPlan": {
       "status": "not_started"
@@ -61,6 +67,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:32Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovação confirmada na conversa em 2026-12-10 (incl. defaults QO-001..003); docs/domains/hanna/backup-restauracao/specification.md validado pelo schema"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:33Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:34Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
