@@ -7,11 +7,14 @@ run com specification própria (o backlog não as aprova).
 
 ## Em andamento
 
-- **`digest-diario-mural`** — em implementação concluída; aguardando gates
-  `testing`, `traceability` e `codeReview` (2026-12-10).
+(nenhuma — `deployment` de `digest-diario-mural` bloqueado até as specs
+do minipc/benchmark; próximo run depende de escolha do PO)
 
 ## Entregues (até `codeReview`)
 
+- **`digest-diario-mural`** — digest diário no mural gerado por inferência
+  local (concluído em 2026-12-10; commits `a3de401`..`4f03a51`; gate
+  `deployment` bloqueado até as specs do minipc/benchmark).
 - **`consulta-web-agente`** — consulta à internet pelo agente com aprovação
   por domínio, Opção B (concluído em 2026-12-10; commits `ad91341`..`5144195`).
 - **`chat-que-age`** — chat propõe ações estruturadas com aprovação explícita

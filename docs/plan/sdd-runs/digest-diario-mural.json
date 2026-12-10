@@ -5,7 +5,7 @@
   "title": "Digest diário no mural",
   "project": "hanna",
   "createdAt": "2026-12-10T14:56:05Z",
-  "updatedAt": "2026-12-10T14:56:19Z",
+  "updatedAt": "2026-12-10T14:56:24Z",
   "artifacts": {
     "specification": "docs/domains/hanna/digest-diario-mural/specification.md",
     "analysis": "docs/domains/hanna/digest-diario-mural/analysis.md",
@@ -53,17 +53,27 @@
       ]
     },
     "testing": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T14:56:19Z",
+      "status": "completed",
+      "updatedAt": "2026-12-10T14:56:20Z",
       "evidence": [
-        "etapa 'testing' iniciada via sdd/scripts/control.py start"
-      ]
+        "docs/domains/hanna/digest-diario-mural/testing-evidence.md — 422/422 pytest, ruff/mypy limpos, e2e dashboard 5/5, validação ao vivo AC-064..067 confirmada na conversa"
+      ],
+      "approver": "Tiago Ventura"
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T14:56:22Z",
+      "evidence": [
+        "docs/domains/hanna/digest-diario-mural/traceability.md — matriz REQ-049..053, RNF-011/012, AC-064..067, ressalvas V-01..V-06 e decisões QO-001..004 mapeadas a implementação e testes"
+      ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T14:56:24Z",
+      "evidence": [
+        "Revisão humana dos commits a307956..4f03a51 (main) confirmada na conversa em 2026-12-10; escopo: migration v013, digest_repository/digest_runner, wiring worker, contrato aditivo, front dashboard-digest, testes 422/422"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -218,6 +228,56 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:20Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/digest-diario-mural/testing-evidence.md — 422/422 pytest, ruff/mypy limpos, e2e dashboard 5/5, validação ao vivo AC-064..067 confirmada na conversa"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:21Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:22Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/digest-diario-mural/traceability.md — matriz REQ-049..053, RNF-011/012, AC-064..067, ressalvas V-01..V-06 e decisões QO-001..004 mapeadas a implementação e testes"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:23Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:24Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Revisão humana dos commits a307956..4f03a51 (main) confirmada na conversa em 2026-12-10; escopo: migration v013, digest_repository/digest_runner, wiring worker, contrato aditivo, front dashboard-digest, testes 422/422"
       ]
     }
   ]
