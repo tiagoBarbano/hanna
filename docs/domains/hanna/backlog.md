@@ -7,12 +7,12 @@ run com specification própria (o backlog não as aprova).
 
 ## Em andamento
 
-- **`consulta-web-agente`** — consulta à internet pelo agente com aprovação
-  por domínio (Opção B escolhida pelo PO em 2026-12-10; ver
-  `docs/plan/sdd-runs/consulta-web-agente.json`).
+(nenhuma — próximo run depende de escolha do PO)
 
 ## Entregues (até `codeReview`)
 
+- **`consulta-web-agente`** — consulta à internet pelo agente com aprovação
+  por domínio, Opção B (concluído em 2026-12-10; commits `ad91341`..`5144195`).
 - **`chat-que-age`** — chat propõe ações estruturadas com aprovação explícita
   (concluído em 2026-12-10; commit `31dce56`).
 - `agendamentos-tarefas`, `sites-permitidos`, `dashboard-ultima-execucao`,
@@ -51,3 +51,4 @@ início de cada run dependem de decisão explícita do PO (gate
 |------|-----------|-------|
 | 2026-12-09 | Backlog inicial após roadmap de features; `chat-que-age` em andamento | Agente SDD (a pedido do PO) |
 | 2026-12-10 | `chat-que-age` entregue até codeReview; nova feature `consulta-web-agente` registrada e em andamento (Opção B — aprovação por domínio, decidida pelo PO na conversa) | Agente SDD (a pedido do PO) |
+| 2026-12-10 | `consulta-web-agente` entregue até codeReview (gates testing/codeReview aprovados por Tiago Ventura; commits `ad91341`..`5144195` pushados) | Agente SDD (a pedido do PO) |

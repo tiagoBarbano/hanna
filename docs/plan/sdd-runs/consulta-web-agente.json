@@ -5,7 +5,7 @@
   "title": "Consulta à internet pelo agente com aprovação por domínio",
   "project": "hanna",
   "createdAt": "2026-12-10T12:33:40Z",
-  "updatedAt": "2026-12-10T12:33:52Z",
+  "updatedAt": "2026-12-10T12:33:59Z",
   "artifacts": {
     "specification": "docs/domains/hanna/consulta-web-agente/specification.md",
     "analysis": "docs/domains/hanna/consulta-web-agente/analysis.md",
@@ -47,20 +47,34 @@
       "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T12:33:52Z",
+      "status": "completed",
+      "updatedAt": "2026-12-10T12:33:53Z",
       "evidence": [
-        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+        "implementacao passos 1-6 completa (consultar_site, fetch_approved_url, job chat_consult, content_guard compartilhado, fast path allowlist, remember com merge atomico V-01, cartao no front); 408/408 pytest; ruff/mypy limpos; front lint/tsc/build OK; validacao ao vivo AC-060..063 na stack Docker; revisao independente APROVADO COM RESSALVAS com R-01..R-05 corrigidos"
       ]
     },
     "testing": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T12:33:55Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/testing-evidence.md (408/408 pytest; ruff/mypy limpos; validacao ao vivo AC-060..063 na stack Docker; revisao independente APROVADO COM RESSALVAS com R-01..R-05 corrigidos; aprovacao explicita na conversa, 2026-12-10)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T12:33:57Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/traceability.md (4/4 REQ-045..048, 2/2 RN-024/025, 4/4 AC-060..063, 7/7 ressalvas V-01..V-07, decisoes QO-020..023)"
+      ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T12:33:59Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/independent-review.md + testing-evidence.md (revisao independente APROVADO COM RESSALVAS com R-01..R-05 corrigidos; 408/408 pytest; validacao ao vivo AC-060..063; aprovacao humana na conversa, 2026-12-10)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -195,6 +209,76 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:53Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "implementacao passos 1-6 completa (consultar_site, fetch_approved_url, job chat_consult, content_guard compartilhado, fast path allowlist, remember com merge atomico V-01, cartao no front); 408/408 pytest; ruff/mypy limpos; front lint/tsc/build OK; validacao ao vivo AC-060..063 na stack Docker; revisao independente APROVADO COM RESSALVAS com R-01..R-05 corrigidos"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:54Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:55Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/testing-evidence.md (408/408 pytest; ruff/mypy limpos; validacao ao vivo AC-060..063 na stack Docker; revisao independente APROVADO COM RESSALVAS com R-01..R-05 corrigidos; aprovacao explicita na conversa, 2026-12-10)"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:56Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:57Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/traceability.md (4/4 REQ-045..048, 2/2 RN-024/025, 4/4 AC-060..063, 7/7 ressalvas V-01..V-07, decisoes QO-020..023)"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:58Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:59Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/independent-review.md + testing-evidence.md (revisao independente APROVADO COM RESSALVAS com R-01..R-05 corrigidos; 408/408 pytest; validacao ao vivo AC-060..063; aprovacao humana na conversa, 2026-12-10)"
       ]
     }
   ]
