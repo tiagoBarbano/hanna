@@ -15,6 +15,7 @@ inferência e pool).
 import asyncio
 import contextlib
 from dataclasses import dataclass
+from pathlib import Path
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -29,6 +30,8 @@ from hanna.features.agents.service import (
 )
 from hanna.features.approvals.repository import ApprovalRequestRepository
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.backup.restore_runner import BACKUP_RESTORE_JOB, RestoreRunner
+from hanna.features.backup.runner import BackupRunner
 from hanna.features.chat.consult_runner import CHAT_CONSULT_JOB, ConsultRunner
 from hanna.features.chat.proposal_executor import ProposalExecutor
 from hanna.features.chat.proposals import (
@@ -285,6 +288,40 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         audit=audit_repository,
     )
 
+    # Backup agendado (backup-restauracao — REQ-054): job ``backup_daily``
+    # no worker (opt-in ``HANNA_BACKUP_ENABLED``; QO-001 default 6 h). O
+    # lock compartilhado garante exclusão mútua backup×restore no mesmo
+    # processo (decisão 5/C2 do plano).
+    backup_runner: BackupRunner | None = None
+    restore_runner: RestoreRunner | None = None
+    if settings.backup_enabled:
+        backup_lock = asyncio.Lock()
+        backup_runner = BackupRunner(
+            script_path=Path(__file__).resolve().parents[3] / "scripts" / "backup.sh",
+            backup_dir=settings.backup_dir,
+            passphrase_file=settings.backup_passphrase_file,
+            config_file=settings.backup_config_file,
+            retention_days=settings.backup_retention_days,
+            activities=activity_service,
+            audit=audit_repository,
+            notifications=NotificationService(NotificationRepository(pool)),
+            lock=backup_lock,
+        )
+        # Restore (REQ-059/RN-026): job ``backup_restore`` na fila — só é
+        # enfileirado pelo endpoint autenticado (guard dedicado em
+        # test_restore_no_autonomous_creation.py).
+        restore_runner = RestoreRunner(
+            backup_dir=settings.backup_dir,
+            passphrase_file=settings.backup_passphrase_file,
+            database_url=settings.database_url,
+            restore_timeout_seconds=settings.backup_restore_timeout_seconds,
+            activities=activity_service,
+            audit=audit_repository,
+            notifications=NotificationService(NotificationRepository(pool)),
+            lock=backup_lock,
+            backup_runner=backup_runner,
+        )
+
     handlers: dict[str, JobHandler] = {
         ASSISTANT_TURN_JOB_KIND: turn_runner.run,
         AGENT_RUN_JOB: agent_runner.run,
@@ -294,6 +331,10 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
     }
     if settings.schedules_enabled:
         handlers[SCHEDULE_RUN_JOB] = schedule_run_runner.run
+    if restore_runner is not None:
+        # backup_restore (REQ-059): destrutivo, max_attempts=1 no enqueue
+        # (V-03) — falha vai a DEAD sem retry automático.
+        handlers[BACKUP_RESTORE_JOB] = restore_runner.run
     poller = Poller(
         job_service,
         handlers=handlers,
@@ -307,6 +348,8 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         proposal_executor=proposal_executor,
         digest_runner=digest_runner,
         digest_interval_seconds=settings.digest_interval_seconds,
+        backup_runner=backup_runner,
+        backup_interval_seconds=settings.backup_interval_seconds,
     )
 
     return WorkerComponents(

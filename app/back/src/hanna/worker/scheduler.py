@@ -13,6 +13,7 @@ verificação preguiçosa na borda de uso (``ApprovalService.validate_use``).
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.backup.runner import BACKUP_JOB, BackupRunner
 from hanna.features.chat.proposal_executor import (
     PROPOSAL_SWEEP_INTERVAL_SECONDS,
     ProposalExecutor,
@@ -37,6 +38,9 @@ PROPOSAL_SWEEP_JOB_ID = "proposal_sweep"
 
 #: Nome estável do job do digest diário (digest-diario-mural).
 DIGEST_JOB_ID = "digest_daily"
+
+#: Nome estável do job de backup agendado (backup-restauracao).
+BACKUP_JOB_ID = BACKUP_JOB
 
 
 async def reconcile_expirations(approval_service: ApprovalService) -> int:
@@ -78,6 +82,15 @@ async def run_digest_daily(runner: DigestRunner) -> None:
     await runner.run()
 
 
+async def run_backup_daily(runner: BackupRunner) -> None:
+    """Executa o backup agendado (backup-restauracao — REQ-054).
+
+    Falha da rotina vira registro ``FALHOU`` com notificação in-app e a
+    próxima execução no intervalo configurado tenta de novo (REQ-058).
+    """
+    await runner.run()
+
+
 def build_scheduler(
     approval_service: ApprovalService,
     *,
@@ -86,6 +99,8 @@ def build_scheduler(
     proposal_executor: ProposalExecutor | None = None,
     digest_runner: DigestRunner | None = None,
     digest_interval_seconds: float = 3600.0,
+    backup_runner: BackupRunner | None = None,
+    backup_interval_seconds: float = 21600.0,
 ) -> AsyncIOScheduler:
     """Cria o scheduler com reconciliação (30 s), varredura de agendamentos
     (``HANNA_SCHEDULES_ENABLED``), varredura de propostas do chat
@@ -141,6 +156,18 @@ def build_scheduler(
             seconds=digest_interval_seconds,
             id=DIGEST_JOB_ID,
             kwargs={"runner": digest_runner},
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=None,
+        )
+    if backup_runner is not None:
+        scheduler.add_job(
+            run_backup_daily,
+            "interval",
+            seconds=backup_interval_seconds,
+            id=BACKUP_JOB_ID,
+            kwargs={"runner": backup_runner},
             replace_existing=True,
             max_instances=1,
             coalesce=True,

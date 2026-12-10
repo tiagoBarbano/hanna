@@ -55,6 +55,9 @@ select = ["E", "F", "I", "UP", "B", "SIM", "ANN"]
 [tool.ruff.lint.per-file-ignores]
 # FastAPI usa Depends() em padrões de argumento por design.
 "src/hanna/features/*/router.py" = ["B008"]
+# Fixtures pytest são injetadas por nome; reuso de fixture entre módulos de
+# teste (import + uso como parâmetro) colide com F811 por design.
+"tests/unit/test_backup_config_redaction.py" = ["F811"]
 
 [tool.mypy]
 python_version = "3.12"

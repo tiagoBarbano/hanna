@@ -5,7 +5,7 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:39Z",
+  "updatedAt": "2026-12-10T20:28:42Z",
   "artifacts": {
     "specification": "docs/domains/hanna/backup-restauracao/specification.md",
     "analysis": "docs/domains/hanna/backup-restauracao/analysis.md",
@@ -37,14 +37,19 @@
       "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T20:28:39Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T20:28:41Z",
       "evidence": [
-        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
-      ]
+        "Aprovação confirmada na conversa em 2026-12-10; docs/domains/hanna/backup-restauracao/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-08 incorporadas ao plano na revisão da seção 8)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T20:28:42Z",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "testing": {
       "status": "not_started"
@@ -158,6 +163,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:40Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:41Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovação confirmada na conversa em 2026-12-10; docs/domains/hanna/backup-restauracao/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-08 incorporadas ao plano na revisão da seção 8)"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:42Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]

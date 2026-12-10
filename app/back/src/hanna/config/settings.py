@@ -300,8 +300,54 @@ class Settings(BaseSettings):
         gt=0,
         le=86400,
         description=(
-            "Intervalo de regeneração do digest do dia no worker (QO-002; "
-            "default 1 h)."
+            "Intervalo de regeneração do digest do dia no worker (QO-002; default 1 h)."
+        ),
+    )
+    # Backup e restauração agendados (backup-restauracao).
+    # SDD: REQ-054..060, RNF-013, RN-026
+    backup_enabled: bool = Field(
+        default=False,
+        description=(
+            "Habilita o job agendado de backup no worker e o handler de "
+            "restauração na fila jobs (opt-in; False por padrão — "
+            "precedente schedules_enabled)."
+        ),
+    )
+    backup_dir: str = Field(
+        default="/var/backups/hanna",
+        description="Diretório destino dos backups (REQ-055/REQ-060).",
+    )
+    backup_passphrase_file: str | None = Field(
+        default=None,
+        description=(
+            "Arquivo com a passphrase gpg (chmod 600 no host; apenas via "
+            "arquivo, nunca em linha de comando — RNF-013)."
+        ),
+    )
+    backup_config_file: str | None = Field(
+        default=None,
+        description=(
+            "Arquivo de configuração copiado ao backup com redação de "
+            "segredos (V-01/V-02); ausente → execução fail-closed (FALHOU)."
+        ),
+    )
+    backup_interval_seconds: float = Field(
+        default=21600.0,
+        gt=0,
+        le=604800,
+        description=("Intervalo do backup agendado no worker (QO-001; default 6 h)."),
+    )
+    backup_retention_days: int = Field(
+        default=30,
+        ge=0,
+        description="Retenção de cópias em dias (0 = não apaga — REQ-057).",
+    )
+    backup_restore_timeout_seconds: int = Field(
+        default=300,
+        gt=0,
+        description=(
+            "Timeout do pg_restore no job de restauração (RNF-014; banco de "
+            "pequeno porte)."
         ),
     )
     schedules_commands_enabled: bool = Field(

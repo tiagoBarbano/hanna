@@ -30,6 +30,8 @@ from hanna.features.auth.middleware import AuthMiddleware
 from hanna.features.auth.repository import UserRepository, UserSessionRepository
 from hanna.features.auth.router import router as auth_router
 from hanna.features.auth.service import AuthService
+from hanna.features.backup.router import router as backup_router
+from hanna.features.backup.service import BackupService
 from hanna.features.chat.repository import ConversationEventRepository
 from hanna.features.chat.router import router as chat_router
 from hanna.features.chat.service import ChatService
@@ -332,6 +334,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.notification_service = notification_service
     app.state.proactivity_service = proactivity_service
     app.state.dashboard_service = dashboard_service
+    app.state.backup_service = BackupService(
+        backup_dir=settings.backup_dir,
+        activities=ActivityRepository(pool),
+        jobs=job_service,
+        backup_enabled=settings.backup_enabled,
+    )
     app.state.external_gateway = external_gateway
     app.state.external_site_service = external_site_service
     app.state.schedule_service = schedule_service
@@ -383,6 +391,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dashboard_router, prefix="/api/v1")
     app.include_router(schedules_router, prefix="/api/v1")
     app.include_router(external_sites_router, prefix="/api/v1")
+    app.include_router(backup_router, prefix="/api/v1")
 
     @app.get(
         "/api/v1/health",

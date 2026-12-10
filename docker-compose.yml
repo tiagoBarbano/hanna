@@ -42,10 +42,15 @@ services:
       HANNA_SECURE_COOKIES: ${HANNA_SECURE_COOKIES:-false} # dev local http; True em produção (HTTPS — RNF-003/AC-019)
       HANNA_CORS_ORIGINS: '["http://localhost:3000"]'
       HANNA_LOG_LEVEL: ${HANNA_LOG_LEVEL:-INFO}
+      # Backup (backup-restauracao): listagem de cópias em GET /backups
+      # (REQ-060) varre este diretório (somente leitura no contêiner).
+      HANNA_BACKUP_DIR: /var/backups/hanna
+    volumes:
+      - hanna_backups:/var/backups/hanna:ro
     depends_on:
       postgres:
         condition: service_healthy
-    # Aplica as migrations V001–V011 antes de subir a API.
+    # Aplica as migrations V001–V013 antes de subir a API.
     command:
       - sh
       - -c
@@ -91,6 +96,30 @@ services:
       HANNA_EXTERNAL_MAX_RESPONSE_BYTES: ${HANNA_EXTERNAL_MAX_RESPONSE_BYTES:-1048576}
       HANNA_EXTERNAL_MIN_REQUEST_INTERVAL_SECONDS: ${HANNA_EXTERNAL_MIN_REQUEST_INTERVAL_SECONDS:-2.0}
       HANNA_COINGECKO_BASE_URL: ${HANNA_COINGECKO_BASE_URL:-https://api.coingecko.com/api/v3}
+      # Backup agendado no worker (backup-restauracao — opt-in, REQ-054..060).
+      HANNA_BACKUP_ENABLED: ${HANNA_BACKUP_ENABLED:-false}
+      HANNA_BACKUP_DIR: /var/backups/hanna
+      HANNA_BACKUP_PASSPHRASE_FILE: /run/hanna/backup.pass
+      HANNA_BACKUP_CONFIG_FILE: /run/hanna/backup-config.env
+      HANNA_BACKUP_INTERVAL_SECONDS: ${HANNA_BACKUP_INTERVAL_SECONDS:-21600}
+      HANNA_BACKUP_RETENTION_DAYS: ${HANNA_BACKUP_RETENTION_DAYS:-30}
+      HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS: ${HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS:-300}
+      # Topologia dev: worker em network_mode host alcança o postgres publicado
+      # em 127.0.0.1:5433 (defaults do backup.sh são 5432 — V-07).
+      HANNA_POSTGRES_HOST: 127.0.0.1
+      HANNA_POSTGRES_PORT: "5433"
+      HANNA_POSTGRES_USER: ${HANNA_POSTGRES_USER:-hanna}
+      HANNA_POSTGRES_DB: ${HANNA_POSTGRES_DB:-hanna}
+      HANNA_POSTGRES_PASSWORD: ${HANNA_POSTGRES_PASSWORD:?defina HANNA_POSTGRES_PASSWORD no .env}
+    volumes:
+      # Destino dos backups (rw para o worker; a API monta somente leitura
+      # para listagem — REQ-060).
+      - hanna_backups:/var/backups/hanna
+      # Passphrase gpg do host (chmod 600; ausente → fail-closed — RNF-013).
+      - ${HANNA_BACKUP_PASSPHRASE_FILE_HOST:-./secrets/backup.pass}:/run/hanna/backup.pass:ro
+      # Fonte do artefato de configuração (copiado com redação de segredos —
+      # V-01/V-02); o .env da raiz existe no projeto compose em dev.
+      - ./.env:/run/hanna/backup-config.env:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -141,3 +170,4 @@ services:
 
 volumes:
   hanna_pgdata:
+  hanna_backups:

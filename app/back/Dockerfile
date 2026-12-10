@@ -9,9 +9,17 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /app
 
+# Ferramentas de backup/restauração (backup-restauracao — REQ-055/059):
+# pg_dump/pg_restore (postgresql-client) e gpg (gnupg) usados por
+# scripts/backup.sh (job no worker) e pelo RestoreRunner.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client gnupg \
+    && rm -rf /var/lib/apt/lists/*
+
 # Instalação das dependências primeiro (camada cacheável).
 COPY pyproject.toml alembic.ini ./
 COPY src ./src
+COPY scripts ./scripts
 # torch em build CPU: os serviços api/worker não têm GPU no compose (o
 # llama-server com CUDA é profile opcional); evita a imagem CUDA de vários GB.
 # O extra `embeddings` traz sentence-transformers (plano §2.6; RN-009).
