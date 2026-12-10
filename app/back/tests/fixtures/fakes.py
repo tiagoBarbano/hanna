@@ -274,7 +274,12 @@ class FakeApprovalRepository:
         return items[offset : offset + limit], len(items)
 
     async def decide(
-        self, request_id: UUID, new_status: str, *, now: datetime
+        self,
+        request_id: UUID,
+        new_status: str,
+        *,
+        now: datetime,
+        decision_options: dict[str, Any] | None = None,
     ) -> ApprovalRequest | None:
         for index, request in enumerate(self.rows):
             if (
@@ -282,10 +287,14 @@ class FakeApprovalRepository:
                 and request.status == "PENDENTE"
                 and request.expires_at > now
             ):
+                payload = {
+                    **request.payload,
+                    **(decision_options or {}),
+                }
                 updated = ApprovalRequest(
                     id=request.id,
                     operation=request.operation,
-                    payload=request.payload,
+                    payload=payload,
                     status=new_status,
                     created_at=request.created_at,
                     expires_at=request.expires_at,

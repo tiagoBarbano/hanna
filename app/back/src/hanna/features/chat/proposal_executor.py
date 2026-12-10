@@ -31,12 +31,15 @@ from hanna.features.approvals.repository import (
     ApprovalRequestRepository,
 )
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.consult_runner import CHAT_CONSULT_JOB
 from hanna.features.chat.proposals import CHAT_PROPOSAL_OPERATION
 from hanna.features.conversations.service import ConversationService
 from hanna.features.external_sites.service import ExternalSiteService
+from hanna.features.jobs.service import JobService
 from hanna.features.schedules.service import ScheduleService
 from hanna.features.tasks.service import TaskService
 from hanna.integrations.external import SITE_PROVIDER
+from hanna.integrations.ssrf import SsrfValidationError, normalize_url
 from hanna.shared.db import DatabasePool
 from hanna.shared.logging import get_logger
 
@@ -67,6 +70,7 @@ class ProposalExecutor:
         schedules: ScheduleService,
         tasks: TaskService,
         sites: ExternalSiteService,
+        jobs: JobService,
     ) -> None:
         self._pool = pool
         self._approvals = approvals
@@ -77,6 +81,7 @@ class ProposalExecutor:
         self._schedules = schedules
         self._tasks = tasks
         self._sites = sites
+        self._jobs = jobs
 
     async def sweep(self) -> int:
         """Processa propostas aprovadas pendentes de execução.
@@ -123,7 +128,7 @@ class ProposalExecutor:
                 request.id, CHAT_PROPOSAL_OPERATION
             )
             summary = await self._dispatch(
-                action_type=action_type, params=params, user_id=user_id
+                request=request, action_type=action_type, params=params, user_id=user_id
             )
         except Exception as exc:  # noqa: BLE001 — falha vira registro, não crash
             await self._record_failure(request, conversation_id, action_type, exc)
@@ -132,7 +137,12 @@ class ProposalExecutor:
         await self._record_success(request, conversation_id, action_type, summary)
 
     async def _dispatch(
-        self, *, action_type: str, params: dict[str, Any], user_id: UUID
+        self,
+        *,
+        request: ApprovalRequest,
+        action_type: str,
+        params: dict[str, Any],
+        user_id: UUID,
     ) -> str:
         """Despacha para os serviços existentes (mesmos DTOs dos formulários).
 
@@ -182,8 +192,67 @@ class ProposalExecutor:
                 url=str(params["url"]),
             )
             return f"Site cadastrado na allowlist: {site.name} ({site.url})."
+        if action_type == "consultar_site":
+            return await self._dispatch_consult(request, params=params, user_id=user_id)
         msg = f"tipo de ação desconhecido na execução: {action_type!r}"
         raise ValueError(msg)
+
+    async def _dispatch_consult(
+        self,
+        request: ApprovalRequest,
+        *,
+        params: dict[str, Any],
+        user_id: UUID,
+    ) -> str:
+        """Despacha a consulta web aprovada para o job ``chat_consult``.
+
+        ``remember`` vem da decisão humana (merge atômico no payload na
+        aprovação — V-01/D-3): ``True`` cadastra o domínio na allowlist
+        (reutilizando site já habilitado, se existir) e a consulta roda
+        pelo caminho ``site_id``; ``False`` roda pelo caminho de URL
+        única (``fetch_approved_url`` no runner). A resposta é publicada
+        pelo job; aqui só se registra o efeito agendado.
+        """
+        payload = request.payload or {}
+        urls = params.get("urls")
+        if not isinstance(urls, list) or not urls:
+            raise ValueError("consultar_site: urls ausente ou vazia")
+        decision_options = payload.get("decision_options")
+        remember = bool(
+            isinstance(decision_options, dict) and decision_options.get("remember")
+        )
+        conversation_id = str(payload.get("conversation_id") or "")
+        question = str(payload.get("question") or "")
+        targets: list[dict[str, str]] = []
+        for raw_url in urls:
+            try:
+                normalized = normalize_url(str(raw_url))
+            except SsrfValidationError as exc:
+                raise ValueError(f"URL inválida na consulta: {exc}") from exc
+            if remember:
+                site = await self._sites.find_enabled_by_host(
+                    user_id=user_id, host=normalized.host
+                )
+                if site is None:
+                    site = await self._sites.create(
+                        user_id=user_id, name=normalized.host, url=normalized.url
+                    )
+                targets.append({"site_id": str(site.id), "url": site.url})
+            else:
+                targets.append({"url": normalized.url})
+        await self._jobs.enqueue(
+            kind=CHAT_CONSULT_JOB,
+            payload={
+                "conversation_id": conversation_id,
+                "question": question,
+                "targets": targets,
+            },
+            idempotency_key=f"chat_consult:{request.id}",
+        )
+        return (
+            "Consulta à internet aprovada; a resposta com as fontes "
+            "chegará nesta conversa em instantes."
+        )
 
     async def _record_success(
         self,

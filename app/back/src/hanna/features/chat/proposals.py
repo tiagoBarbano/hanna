@@ -18,7 +18,7 @@ JSON truncado/desbalanceado recebe um reparo determinístico antes do
 descarte.
 """
 
-# SDD: REQ-040, REQ-041, REQ-044, RN-022, RN-023, AC-058
+# SDD: REQ-040, REQ-041, REQ-044, REQ-045, RN-022, RN-023, AC-058
 import json
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -28,9 +28,17 @@ from uuid import UUID
 from hanna.features.activities.repository import AuditLogRepository
 from hanna.features.activities.service import ActivityService
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.consult_runner import (
+    CHAT_CONSULT_JOB,
+    CONSULT_FASTPATH_ACTIVITY_KIND,
+    MAX_QUESTION_CHARS,
+)
 from hanna.features.conversations.repository import MessageRepository
 from hanna.features.conversations.service import ConversationService
+from hanna.features.external_sites.service import ExternalSiteService
+from hanna.features.jobs.service import JobService
 from hanna.inference.client import InferenceClient
+from hanna.integrations.ssrf import SsrfValidationError, normalize_url
 from hanna.shared.logging import get_logger
 
 logger = get_logger(__name__)
@@ -53,11 +61,17 @@ CHAT_PROPOSAL_TTL = timedelta(hours=24)
 #: Máximo de propostas por turno (QO-018 — RN-023).
 MAX_PROPOSALS_PER_TURN = 2
 
-#: Lista fechada de tipos de ação da v1 (REQ-041). Tipo fora daqui é
-#: descartado com registro, nunca vira solicitação (defesa em profundidade).
+#: Lista fechada de tipos de ação da v1 (REQ-041; ``consultar_site``
+#: adicionado pela feature ``consulta-web-agente``, REQ-045). Tipo fora
+#: daqui é descartado com registro, nunca vira solicitação (defesa em
+#: profundidade).
 PROPOSAL_ACTION_TYPES = frozenset(
-    {"criar_agendamento", "criar_tarefa", "cadastrar_site"}
+    {"criar_agendamento", "criar_tarefa", "cadastrar_site", "consultar_site"}
 )
+
+#: Máximo de URLs por proposta de consulta (QO-021) — bounda tempo e
+#: tamanho de fetches no job ``chat_consult``.
+MAX_CONSULT_URLS_PER_PROPOSAL = 3
 
 #: Prioridades aceitas em ``criar_tarefa`` (domínio fechado das tarefas).
 _TASK_PRIORITIES = frozenset({"baixa", "media", "alta"})
@@ -79,7 +93,9 @@ _DETECTION_SYSTEM = (
     "cron_expression obrigatórios; instructions, timezone, "
     "external_site_id opcionais), criar_tarefa (params: title obrigatório; "
     "description, priority, due_date opcionais), cadastrar_site (params: "
-    "name e url obrigatórios). Sem intenção de ação, responda "
+    "name e url obrigatórios), consultar_site (params: urls obrigatórios — "
+    "lista de 1 a 3 URLs https://; remember opcional, booleano). Sem "
+    "intenção de ação, responda "
     '{"proposals": []}. Nunca inclua segredos, senhas ou chaves. '
     "Máximo de 2 propostas."
 )
@@ -284,6 +300,22 @@ def _validate_params_shallow(draft: ProposalDraft) -> str | None:
             if value is not None and not isinstance(value, str):
                 return f"{optional} deve ser string"
         return None
+    if draft.action_type == "consultar_site":
+        urls = params.get("urls")
+        if not isinstance(urls, list) or not urls:
+            return "urls obrigatório (lista com 1 a 3 URLs)"
+        if len(urls) > MAX_CONSULT_URLS_PER_PROPOSAL:
+            return (
+                f"urls deve ter no máximo "
+                f"{MAX_CONSULT_URLS_PER_PROPOSAL} itens"
+            )
+        for url in urls:
+            if not isinstance(url, str) or not url.startswith("https://"):
+                return "urls deve conter apenas URLs https://"
+        remember = params.get("remember")
+        if remember is not None and not isinstance(remember, bool):
+            return "remember deve ser booleano"
+        return None
     # cadastrar_site
     if not _non_empty_str(params.get("name")):
         return "name obrigatório (string não vazia)"
@@ -315,6 +347,8 @@ class ProposalDetector:
         proposal_approvals: ApprovalService,
         activities: ActivityService,
         audit: AuditLogRepository,
+        sites: ExternalSiteService | None = None,
+        jobs: JobService | None = None,
     ) -> None:
         self._messages = messages
         self._conversations = conversations
@@ -322,6 +356,10 @@ class ProposalDetector:
         self._approvals = proposal_approvals
         self._activities = activities
         self._audit = audit
+        # Dependências do fast path da consulta web (QO-020); ausentes, o
+        # fluxo normal de aprovação permanece o único caminho.
+        self._sites = sites
+        self._jobs = jobs
 
     async def run(self, payload: dict[str, Any]) -> None:
         """Executa a detecção de propostas de um turno."""
@@ -370,12 +408,95 @@ class ProposalDetector:
 
         conversation = await self._conversations.get_conversation(conversation_id)
         for draft in proposals:
+            if draft.action_type == "consultar_site":
+                # Fast path (QO-020): host já na allowlist habilitada não
+                # precisa de novo cartão — enfileira a consulta direto e
+                # registra o atalho para auditoria.
+                handled = await self._try_allowlist_fastpath(
+                    conversation_id=conversation_id,
+                    user_id=conversation.user_id,
+                    assistant_message_id=assistant_message_id,
+                    draft=draft,
+                    question=user_content,
+                )
+                if handled:
+                    continue
             await self._create_proposal(
                 conversation_id=conversation_id,
                 user_id=conversation.user_id,
                 assistant_message_id=assistant_message_id,
                 draft=draft,
+                question=(
+                    user_content if draft.action_type == "consultar_site" else None
+                ),
             )
+
+    async def _try_allowlist_fastpath(
+        self,
+        *,
+        conversation_id: UUID,
+        user_id: UUID,
+        assistant_message_id: UUID,
+        draft: ProposalDraft,
+        question: str,
+    ) -> bool:
+        """Executa a consulta sem cartão quando todos os hosts estão na allowlist.
+
+        Returns:
+            ``True`` quando o fast path foi aplicado (job ``chat_consult``
+            enfileirado + atividade auditável); ``False`` quando qualquer
+            URL não pôde ser casado com um site habilitado — o fluxo
+            normal de aprovação continua.
+        """
+        if self._sites is None or self._jobs is None:
+            return False
+        targets: list[dict[str, str]] = []
+        hosts: list[str] = []
+        for raw_url in draft.params.get("urls") or []:
+            if not isinstance(raw_url, str):
+                return False
+            try:
+                normalized = normalize_url(raw_url)
+            except SsrfValidationError:
+                return False
+            site = await self._sites.find_enabled_by_host(
+                user_id=user_id, host=normalized.host
+            )
+            if site is None:
+                return False
+            targets.append({"site_id": str(site.id), "url": site.url})
+            hosts.append(normalized.host)
+        if not targets:
+            return False
+        await self._jobs.enqueue(
+            kind=CHAT_CONSULT_JOB,
+            payload={
+                "conversation_id": str(conversation_id),
+                "question": question[:MAX_QUESTION_CHARS],
+                "targets": targets,
+            },
+            # Idempotente por mensagem do assistente: reprocessamento do
+            # job de detecção não duplica a consulta.
+            idempotency_key=f"chat_consult:{assistant_message_id}",
+        )
+        # Atividade auditável do atalho (V-02: site_id + host registrados).
+        await self._activities.start(
+            CONSULT_FASTPATH_ACTIVITY_KIND,
+            summary="Consulta à internet sem novo cartão (allowlist)",
+            payload={
+                "conversation_id": str(conversation_id),
+                "assistant_message_id": str(assistant_message_id),
+                "hosts": hosts,
+                "site_ids": [t["site_id"] for t in targets],
+            },
+            event_type="ConsultaFastPath",
+        )
+        logger.info(
+            "chat_consult_fastpath",
+            conversation_id=str(conversation_id),
+            hosts=hosts,
+        )
+        return True
 
     async def _create_proposal(
         self,
@@ -384,18 +505,24 @@ class ProposalDetector:
         user_id: UUID,
         assistant_message_id: UUID,
         draft: ProposalDraft,
+        question: str | None = None,
     ) -> None:
+        payload: dict[str, Any] = {
+            "conversation_id": str(conversation_id),
+            "message_id": str(assistant_message_id),
+            # V-04: os serviços de destino exigem user_id na execução.
+            "user_id": str(user_id),
+            "action_type": draft.action_type,
+            "params": draft.params,
+            "justification": draft.justification,
+        }
+        if question is not None:
+            # Consulta web: a pergunta original guia a resposta do job
+            # ``chat_consult`` (truncada — V-04 da validação do plano).
+            payload["question"] = question[:MAX_QUESTION_CHARS]
         request = await self._approvals.create_request(
             operation=CHAT_PROPOSAL_OPERATION,
-            payload={
-                "conversation_id": str(conversation_id),
-                "message_id": str(assistant_message_id),
-                # V-04: os serviços de destino exigem user_id na execução.
-                "user_id": str(user_id),
-                "action_type": draft.action_type,
-                "params": draft.params,
-                "justification": draft.justification,
-            },
+            payload=payload,
         )
         # Atividade na conversa: o tailer SSE a entrega ao front (V-05).
         await self._activities.start(
@@ -454,6 +581,7 @@ __all__ = [
     "CHAT_PROPOSAL_DETECT_JOB",
     "CHAT_PROPOSAL_OPERATION",
     "CHAT_PROPOSAL_TTL",
+    "MAX_CONSULT_URLS_PER_PROPOSAL",
     "MAX_PROPOSALS_PER_TURN",
     "PROPOSAL_ACTION_TYPES",
     "PROPOSAL_ACTIVITY_KIND",

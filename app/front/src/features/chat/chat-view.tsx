@@ -48,6 +48,7 @@ const ACTION_LABELS: Record<string, string> = {
   criar_agendamento: "Criar agendamento",
   criar_tarefa: "Criar tarefa",
   cadastrar_site: "Cadastrar site",
+  consultar_site: "Consultar site",
 };
 
 /** Rótulos legíveis dos parâmetros conhecidos das propostas. */
@@ -61,6 +62,7 @@ const PARAM_LABELS: Record<string, string> = {
   due_date: "Prazo",
   name: "Nome",
   url: "URL",
+  urls: "Sites",
 };
 
 /** Rótulos dos estados da proposta (aprovação pendente até expirada). */
@@ -102,6 +104,11 @@ export function ChatView() {
   const [messages, setMessages] = useState<MessageResponse[]>([]);
   const [proposals, setProposals] = useState<ChatProposal[]>([]);
   const [decidingId, setDecidingId] = useState<string | null>(null);
+  // Seleções "lembrar este domínio" por id de proposta (D-3): o painel é
+  // recarregado a cada atividade SSE, mas as seleções persistem (V-05).
+  const [rememberChoices, setRememberChoices] = useState<Record<string, boolean>>(
+    {},
+  );
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -308,6 +315,8 @@ export function ChatView() {
 
   // Decisão humana sobre uma proposta (REQ-042): usa os endpoints vigentes
   // de aprovações; o worker executa por varredura após "Aprovar" (V-02).
+  // ``remember`` ("lembrar este domínio", D-3) vale só para
+  // ``consultar_site`` e vai no corpo da aprovação.
   const handleDecision = useCallback(
     async (proposal: ChatProposal, decision: "approve" | "deny") => {
       if (decidingId !== null) {
@@ -317,7 +326,13 @@ export function ChatView() {
       try {
         const updated =
           decision === "approve"
-            ? await approveApprovalRequest(proposal.id)
+            ? await approveApprovalRequest(
+                proposal.id,
+                undefined,
+                proposal.action_type === "consultar_site"
+                  ? (rememberChoices[proposal.id] ?? false)
+                  : undefined,
+              )
             : await denyApprovalRequest(proposal.id);
         setProposals((current) =>
           current.map((item) =>
@@ -337,7 +352,7 @@ export function ChatView() {
         setDecidingId(null);
       }
     },
-    [decidingId],
+    [decidingId, rememberChoices],
   );
 
   const selected = conversations.find((conversation) => conversation.id === selectedId);
@@ -604,24 +619,52 @@ export function ChatView() {
                   </p>
                 )}
                 {proposal.status === "PENDENTE" && (
-                  <div className="mt-3 flex gap-2">
-                    <Button
-                      size="xs"
-                      disabled={decidingId !== null}
-                      onClick={() => void handleDecision(proposal, "approve")}
-                    >
-                      <Check aria-hidden="true" />
-                      Aprovar
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      disabled={decidingId !== null}
-                      onClick={() => void handleDecision(proposal, "deny")}
-                    >
-                      <X aria-hidden="true" />
-                      Recusar
-                    </Button>
+                  <div className="mt-3 space-y-2">
+                    {proposal.action_type === "consultar_site" && (
+                      // D-3 — consulta-web-agente: ao aprovar, o(s) domínio(s)
+                      // podem ser lembrados na allowlist. A seleção persiste
+                      // entre recargas do painel via SSE (V-05).
+                      <div className="flex items-center gap-2">
+                        <input
+                          id={`remember-${proposal.id}`}
+                          type="checkbox"
+                          className="size-3.5 accent-foreground"
+                          checked={rememberChoices[proposal.id] ?? false}
+                          onChange={(event) =>
+                            setRememberChoices((current) => ({
+                              ...current,
+                              [proposal.id]: event.target.checked,
+                            }))
+                          }
+                          disabled={decidingId !== null}
+                        />
+                        <label
+                          htmlFor={`remember-${proposal.id}`}
+                          className="text-xs text-muted-foreground select-none"
+                        >
+                          Lembrar este(s) domínio(s) na allowlist
+                        </label>
+                      </div>
+                    )}
+                    <div className="flex gap-2">
+                      <Button
+                        size="xs"
+                        disabled={decidingId !== null}
+                        onClick={() => void handleDecision(proposal, "approve")}
+                      >
+                        <Check aria-hidden="true" />
+                        Aprovar
+                      </Button>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        disabled={decidingId !== null}
+                        onClick={() => void handleDecision(proposal, "deny")}
+                      >
+                        <X aria-hidden="true" />
+                        Recusar
+                      </Button>
+                    </div>
                   </div>
                 )}
               </article>

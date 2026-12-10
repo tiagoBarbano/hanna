@@ -194,6 +194,7 @@ def _executor(pool: DatabasePool) -> ProposalExecutor:
             ExternalSiteRepository(pool),
             host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
         ),
+        jobs=jobs,
     )
 
 

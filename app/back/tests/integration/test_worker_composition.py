@@ -25,6 +25,7 @@ import pytest
 from hanna.config.settings import Settings
 from hanna.features.activities.repository import AuditLogRepository
 from hanna.features.agents.service import AGENT_RUN_JOB
+from hanna.features.chat.consult_runner import CHAT_CONSULT_JOB
 from hanna.features.chat.proposals import CHAT_PROPOSAL_DETECT_JOB
 from hanna.features.conversations.service import ASSISTANT_TURN_JOB_KIND
 from hanna.features.jobs.repository import JobRepository
@@ -71,6 +72,8 @@ class TestWorkerComposition:
             AGENT_RUN_JOB,
             TASK_CREATE_JOB,
             CHAT_PROPOSAL_DETECT_JOB,
+            # consulta-web-agente — job ``chat_consult`` (REQ-047).
+            CHAT_CONSULT_JOB,
         }
 
     # SDD: REQ-042, AC-056 (chat-que-age — varredura de propostas)

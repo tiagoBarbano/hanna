@@ -97,24 +97,37 @@ class ApprovalRequestRepository:
         return requests, int(total or 0)
 
     async def decide(
-        self, request_id: UUID, new_status: ApprovalStatus, *, now: datetime
+        self,
+        request_id: UUID,
+        new_status: ApprovalStatus,
+        *,
+        now: datetime,
+        decision_options: dict[str, Any] | None = None,
     ) -> ApprovalRequest | None:
         """Transição atômica ``PENDENTE → APROVADA|REJEITADA``.
 
         Só decide se ainda ``PENDENTE`` e não expirada (defesa em profundidade
         contra aprovação de solicitação vencida, RN-003).
 
+        ``decision_options`` são mesclados no ``payload`` no **mesmo**
+        UPDATE (V-01 da validação do plano ``consulta-web-agente`` — D-3):
+        sem janela em que a decisão exista sem a opção de "lembrar".
+        ``payload`` nunca é NULL (default ``{}`` na criação), então o merge
+        com ``COALESCE`` é seguro.
+
         Returns:
             A solicitação atualizada; ``None`` se não estava pendente/válida.
         """
         async with self._pool.connection() as conn:
             row = await conn.fetchrow(
-                f"UPDATE approval_requests SET status = $2, decided_at = $3 "
+                f"UPDATE approval_requests SET status = $2, decided_at = $3, "
+                "payload = payload || COALESCE($4::jsonb, '{}'::jsonb) "
                 "WHERE id = $1 AND status = 'PENDENTE' AND expires_at > $3 "
                 f"RETURNING {_COLUMNS}",
                 request_id,
                 new_status,
                 now,
+                decision_options,
             )
         return _row_to_request(row)
 

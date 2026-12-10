@@ -104,7 +104,11 @@ async def approve_approval_request(
     service: ApprovalService = Depends(get_approval_service),
 ) -> ApprovalRequestResponse:
     """Aprova a solicitação e registra a decisão no histórico."""
-    request = await service.approve(request_id, reason=_reason(payload))
+    request = await service.approve(
+        request_id,
+        reason=_reason(payload),
+        remember=payload.remember if payload is not None else False,
+    )
     return _to_response(request)
 
 

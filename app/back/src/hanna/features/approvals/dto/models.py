@@ -42,3 +42,10 @@ class ApprovalDecisionRequest(BaseModel):
         max_length=2000,
         description="Justificativa opcional registrada no histórico.",
     )
+    remember: bool = Field(
+        default=False,
+        description=(
+            "Só surte efeito em ``operation=chat_proposal`` (consultar_site): "
+            "cadastra o(s) domínio(s) na allowlist quando aprovado (D-3)."
+        ),
+    )

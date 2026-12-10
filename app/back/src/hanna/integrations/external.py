@@ -98,6 +98,12 @@ _RETRYABLE_STATUSES = frozenset({429, 500, 502, 503, 504})
 #: fechado: apenas provedores do registro e o caminho ``site``).
 SITE_PROVIDER = "site"
 
+#: Provedor da consulta única aprovada (``consulta-web-agente`` —
+#: REQ-047). Distingue o tráfego de consulta avulsa do caminho ``site``
+#: na auditoria; o caminho só é chamado pelo executor a partir de
+#: ``approval_requests`` APROVADA (validação na borda de uso).
+CONSULT_PROVIDER = "consult_approved_url"
+
 #: Motivos de bloqueio auditado do caminho ``site`` (REQ-026/AC-039, Q-T07).
 BLOCK_REASON_NO_OPT_IN = "no_explicit_opt_in"
 BLOCK_REASON_UNKNOWN_PROVIDER = "unknown_provider"
@@ -347,6 +353,118 @@ class ExternalDataGateway:
                 },
             )
         return payload
+
+    async def fetch_approved_url(self, url: str) -> FetchResult:
+        """Fetch de URL de consulta única aprovada (REQ-047, passo 2).
+
+        Caminho da consulta avulsa (domínio fora da allowlist): só é
+        chamado pelo executor de propostas a partir de
+        ``approval_requests`` APROVADA — a validação na borda de uso é
+        responsabilidade do executor (mesmo padrão REQ-043). Reaplica os
+        guards do caminho ``site``: opt-in, revalidação SSRF
+        imediatamente antes do GET, rate limit por host, retry limitado,
+        redirects nunca seguidos, teto de bytes e truncamento de prompt.
+        O corpo nunca é persistido (RN-017) — só metadados são auditados.
+
+        Args:
+            url: URL declarada na proposta (já validada como ``https://``
+                na borda de detecção; re-normalizada aqui com o mesmo
+                padrão da allowlist).
+
+        Returns:
+            :class:`FetchResult` — payload já processado (JSON ou texto
+            visível), ``response_bytes``, ``mode`` e ``truncated``.
+
+        Raises:
+            ExternalTransmissionBlockedError: sem opt-in ou alvo bloqueado
+                por SSRF — sem rede, com o bloqueio auditado.
+            ExternalFetchError: falha de rede/resposta após tentativas.
+        """
+        # SDD: REQ-047, REQ-048 — opt-in antes de qualquer lookup/rede.
+        if not self._policy.enabled:
+            await self._block(
+                target=url,
+                reason=BLOCK_REASON_NO_OPT_IN,
+                payload={
+                    "reason": BLOCK_REASON_NO_OPT_IN,
+                    "provider": CONSULT_PROVIDER,
+                },
+            )
+
+        # Revalidação SSRF imediatamente antes do GET (mesma ordem
+        # defensiva do caminho site); o alvo é tratado como não confiável.
+        try:
+            normalized = normalize_url(url)
+            await assert_public_addresses(self._host_resolver, normalized.host)
+        except SsrfValidationError as exc:
+            await self._block(
+                target=url,
+                reason=BLOCK_REASON_SSRF_BLOCKED,
+                payload={
+                    "reason": BLOCK_REASON_SSRF_BLOCKED,
+                    "provider": CONSULT_PROVIDER,
+                    "url": url,
+                    "ssrf_code": exc.code,
+                },
+            )
+
+        # Divulgação ANTES da requisição — sem corpo (RN-017).
+        await self._audit.record(
+            actor="system",
+            action=AUDIT_ACTION_EXTERNAL_USED,
+            target=normalized.url,
+            payload={
+                "provider": CONSULT_PROVIDER,
+                "url": normalized.url,
+                "phase": "request",
+            },
+        )
+        if self._event_bus is not None:
+            await self._event_bus.publish(
+                EXTERNAL_USED_EVENT,
+                {
+                    "destination": normalized.url,
+                    "provider": CONSULT_PROVIDER,
+                    "phase": "request",
+                },
+            )
+        logger.info("external_fetch_request", provider=CONSULT_PROVIDER)
+
+        # SDD: REQ-047 — conteúdo livre: content-type decide JSON ou
+        # texto (mesmo comportamento do caminho site, REQ-036).
+        result = await self._fetch_with_limits(
+            normalized.url, {}, provider=CONSULT_PROVIDER, expect="auto"
+        )
+
+        # Resultado registrado DEPOIS da resposta — metadados, nunca
+        # corpo (RN-017).
+        await self._audit.record(
+            actor="system",
+            action=AUDIT_ACTION_EXTERNAL_USED,
+            target=normalized.url,
+            payload={
+                "provider": CONSULT_PROVIDER,
+                "url": normalized.url,
+                "phase": "response",
+                "status": "ok",
+                "response_bytes": result.response_bytes,
+                "mode": result.mode,
+                "truncated": result.truncated,
+            },
+        )
+        if self._event_bus is not None:
+            await self._event_bus.publish(
+                EXTERNAL_USED_EVENT,
+                {
+                    "destination": normalized.url,
+                    "provider": CONSULT_PROVIDER,
+                    "phase": "response",
+                    "response_bytes": result.response_bytes,
+                    "mode": result.mode,
+                    "truncated": result.truncated,
+                },
+            )
+        return result
 
     async def _block(
         self, *, target: str, reason: str, payload: dict[str, Any]

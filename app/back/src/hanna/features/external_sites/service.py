@@ -71,6 +71,29 @@ class ExternalSiteService:
     ) -> tuple[list[ExternalSite], int]:
         return await self._sites.list_page(user_id=user_id, limit=limit, offset=offset)
 
+    async def find_enabled_by_host(
+        self, *, user_id: UUID, host: str
+    ) -> ExternalSite | None:
+        """Site habilitado da allowlist cujo host normalizado coincide (V-02).
+
+        Usado pelo fast path da consulta web (QO-020): o host do URL
+        proposto é comparado com o host **normalizado** de cada site
+        (mesmo padrão de ``normalize_url`` — sem ambiguidade de
+        subdomínio/caixa); sites desabilitados nunca contam como
+        autorização.
+        """
+        sites, _total = await self._sites.list_page(user_id=user_id, limit=500)
+        for site in sites:
+            if not site.enabled:
+                continue
+            try:
+                normalized = normalize_url(site.url)
+            except SsrfValidationError:
+                continue
+            if normalized.host == host:
+                return site
+        return None
+
     async def update(
         self,
         user_id: UUID,

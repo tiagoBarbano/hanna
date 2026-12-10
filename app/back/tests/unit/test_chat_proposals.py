@@ -5,7 +5,7 @@ turno; tipos fora da lista fechada são descartados com motivo (AC-058);
 parâmetros insuficientes são descartados; o limite de propostas por turno
 (QO-018) é respeitado.
 
-SDD: REQ-040, REQ-041, REQ-044, RN-022, AC-058
+SDD: REQ-040, REQ-041, REQ-044, REQ-045, RN-022, AC-058
 """
 
 import json
@@ -56,7 +56,7 @@ class TestParseProposalsValid:
         assert proposals[0].params["cron_expression"] == "0 9 * * *"
         assert proposals[0].justification.startswith("Usuário pediu")
 
-    def test_all_three_action_types_accepted(self) -> None:
+    def test_all_four_action_types_accepted(self) -> None:
         raw = json.dumps(
             {
                 "proposals": [
@@ -80,6 +80,24 @@ class TestParseProposalsValid:
         assert len(proposals) == MAX_PROPOSALS_PER_TURN
         assert len(discarded) == 1
         assert "limite" in discarded[0]
+
+    def test_consultar_site_accepted(self) -> None:
+        raw = json.dumps(
+            {
+                "proposals": [
+                    {
+                        "action_type": "consultar_site",
+                        "params": {"urls": ["https://exemplo.com/noticias"]},
+                        "justification": "Pergunta exige informação externa.",
+                    }
+                ]
+            }
+        )
+        proposals, discarded = parse_proposals(raw)
+        assert discarded == []
+        assert len(proposals) == 1
+        assert proposals[0].action_type == "consultar_site"
+        assert proposals[0].params["urls"] == ["https://exemplo.com/noticias"]
 
     def test_empty_proposals_list(self) -> None:
         proposals, discarded = parse_proposals('{"proposals": []}')
@@ -221,6 +239,80 @@ class TestParseProposalsParamValidation:
         )
         proposals, _ = parse_proposals(raw)
         assert proposals[0].justification == ""
+
+
+class TestConsultarSiteParamValidation:
+    """Validação superficial de ``consultar_site`` (REQ-045, QO-021)."""
+
+    def _raw(self, params: dict[str, object]) -> str:
+        return json.dumps(
+            {"proposals": [{"action_type": "consultar_site", "params": params}]}
+        )
+
+    def test_urls_missing_discarded(self) -> None:
+        proposals, discarded = parse_proposals(self._raw({}))
+        assert proposals == []
+        assert "urls" in discarded[0]
+
+    def test_urls_not_list_discarded(self) -> None:
+        proposals, discarded = parse_proposals(self._raw({"urls": "https://x.com"}))
+        assert proposals == []
+        assert "urls" in discarded[0]
+
+    def test_urls_empty_list_discarded(self) -> None:
+        proposals, discarded = parse_proposals(self._raw({"urls": []}))
+        assert proposals == []
+        assert "urls" in discarded[0]
+
+    def test_more_than_three_urls_discarded(self) -> None:
+        proposals, discarded = parse_proposals(
+            self._raw({"urls": ["https://a.com", "https://b.com", "https://c.com",
+                                "https://d.com"]})
+        )
+        assert proposals == []
+        assert "máximo" in discarded[0]
+
+    def test_non_https_url_discarded(self) -> None:
+        proposals, discarded = parse_proposals(self._raw({"urls": ["http://a.com"]}))
+        assert proposals == []
+        assert "https" in discarded[0]
+
+    def test_non_string_url_discarded(self) -> None:
+        proposals, discarded = parse_proposals(
+            self._raw({"urls": ["https://a.com", 42]})
+        )
+        assert proposals == []
+        assert "https" in discarded[0]
+
+    def test_three_https_urls_accepted(self) -> None:
+        proposals, discarded = parse_proposals(
+            self._raw(
+                {"urls": ["https://a.com", "https://b.com/x", "https://c.com/y"]}
+            )
+        )
+        assert discarded == []
+        assert len(proposals) == 1
+
+    def test_remember_absent_accepted(self) -> None:
+        proposals, discarded = parse_proposals(
+            self._raw({"urls": ["https://a.com"]})
+        )
+        assert discarded == []
+        assert proposals[0].params.get("remember") is None
+
+    def test_remember_true_accepted(self) -> None:
+        proposals, discarded = parse_proposals(
+            self._raw({"urls": ["https://a.com"], "remember": True})
+        )
+        assert discarded == []
+        assert proposals[0].params["remember"] is True
+
+    def test_remember_non_bool_discarded(self) -> None:
+        proposals, discarded = parse_proposals(
+            self._raw({"urls": ["https://a.com"], "remember": "sim"})
+        )
+        assert proposals == []
+        assert "remember" in discarded[0]
 
 
 class TestParseProposalsJsonRepair:

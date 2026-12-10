@@ -5,9 +5,11 @@
   "title": "Consulta à internet pelo agente com aprovação por domínio",
   "project": "hanna",
   "createdAt": "2026-12-10T12:33:40Z",
-  "updatedAt": "2026-12-10T12:33:42Z",
+  "updatedAt": "2026-12-10T12:33:52Z",
   "artifacts": {
-    "specification": "docs/domains/hanna/consulta-web-agente/specification.md"
+    "specification": "docs/domains/hanna/consulta-web-agente/specification.md",
+    "analysis": "docs/domains/hanna/consulta-web-agente/analysis.md",
+    "implementationPlan": "docs/domains/hanna/consulta-web-agente/implementation-plan.md"
   },
   "stages": {
     "specification": {
@@ -19,16 +21,35 @@
       "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T12:33:45Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/analysis.md (aprovacao explicita na conversa de 2026-12-10; Alternativa A recomendada e aceita)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T12:33:48Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/implementation-plan.md (aprovacao explicita na conversa de 2026-12-10; 7 passos; decisoes D-1..D-5)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T12:33:51Z",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-03 incorporadas como obrigatorias na implementacao; aprovacao explicita na conversa de 2026-12-10)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T12:33:52Z",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "testing": {
       "status": "not_started"
@@ -72,6 +93,106 @@
       "actor": "agente-sdd",
       "evidence": [
         "docs/domains/hanna/consulta-web-agente/specification.md (aprovacao explicita na conversa de 2026-12-10; Opcao B escolhida pelo PO; QO-020..023 adotados como defaults propostos sem objecao)"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:43Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:44Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'awaiting_approval' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:45Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/analysis.md (aprovacao explicita na conversa de 2026-12-10; Alternativa A recomendada e aceita)"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:46Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:47Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:48Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/implementation-plan.md (aprovacao explicita na conversa de 2026-12-10; 7 passos; decisoes D-1..D-5)"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:49Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:50Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:51Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/consulta-web-agente/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-03 incorporadas como obrigatorias na implementacao; aprovacao explicita na conversa de 2026-12-10)"
+      ]
+    },
+    {
+      "at": "2026-12-10T12:33:52Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]

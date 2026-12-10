@@ -37,6 +37,11 @@ APPROVAL_ACTIVITY_KIND = "aprovacao"
 
 _PAYLOAD_KEY = "approval_request_id"
 
+# Operação das propostas de ação do chat (``chat.proposals`` importa este
+# módulo; literal evita import circular — espelha
+# ``CHAT_PROPOSAL_OPERATION``).
+_CHAT_PROPOSAL_OPERATION = "chat_proposal"
+
 
 class ApprovalService:
     """Criação, decisão, expiração e revalidação de aprovações."""
@@ -84,10 +89,22 @@ class ApprovalService:
         return request
 
     async def approve(
-        self, request_id: UUID, *, reason: str | None = None
+        self,
+        request_id: UUID,
+        *,
+        reason: str | None = None,
+        remember: bool = False,
     ) -> ApprovalRequest:
-        """Aprova uma solicitação pendente e válida (RN-002)."""
-        return await self._decide(request_id, "APROVADA", "ApprovalApproved", reason)
+        """Aprova uma solicitação pendente e válida (RN-002).
+
+        ``remember`` (D-3 — consulta web): gravado no ``payload`` no mesmo
+        UPDATE da decisão (merge atômico, V-01) e só consumido pelo
+        executor quando ``operation="chat_proposal"``; para outras
+        operações é ignorado silenciosamente.
+        """
+        return await self._decide(
+            request_id, "APROVADA", "ApprovalApproved", reason, remember=remember
+        )
 
     async def deny(
         self, request_id: UUID, *, reason: str | None = None
@@ -166,12 +183,29 @@ class ApprovalService:
         new_status: str,
         event_type: str,
         reason: str | None = None,
+        *,
+        remember: bool = False,
     ) -> ApprovalRequest:
         existing = await self._repository.find_by_id(request_id)
         if existing is None:
             raise NotFoundError("Approval request not found", code="approval_not_found")
+        decision_options: dict[str, Any] | None = None
+        if remember:
+            if existing.operation != _CHAT_PROPOSAL_OPERATION:
+                # D-3: "lembrar este domínio" só vale para propostas de
+                # consulta no chat; em outras operações é ignorado.
+                # Literal: ``chat.proposals`` importa este módulo (evita
+                # import circular); o valor espelha
+                # ``CHAT_PROPOSAL_OPERATION``.
+                logger.info(
+                    "approval_remember_ignored",
+                    approval_request_id=str(request_id),
+                    operation=existing.operation,
+                )
+            else:
+                decision_options = {"remember": True}
         decided = await self._repository.decide(
-            request_id, new_status, now=self._clock()
+            request_id, new_status, now=self._clock(), decision_options=decision_options
         )
         if decided is None:
             raise ConflictError(

@@ -56,11 +56,21 @@ export function listApprovalRequests(
 export function approveApprovalRequest(
   requestId: string,
   reason?: string,
+  remember?: boolean,
 ): Promise<ApprovalRequestResponse> {
+  // ``remember`` só surte efeito para propostas ``consultar_site``
+  // (D-3 — consulta-web-agente); o backend ignora em outras operações.
+  const body: Record<string, unknown> = {};
+  if (reason !== undefined) {
+    body["reason"] = reason;
+  }
+  if (remember !== undefined) {
+    body["remember"] = remember;
+  }
   return client.post(
     `/approval-requests/${requestId}/approve`,
     approvalRequestResponseSchema,
-    reason === undefined ? undefined : { reason },
+    Object.keys(body).length === 0 ? undefined : body,
   );
 }
 

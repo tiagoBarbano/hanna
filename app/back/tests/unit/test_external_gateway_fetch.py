@@ -467,3 +467,154 @@ class TestFetchJsonSiteAllowlist:
         # Nenhuma segunda requisição ao alvo do redirect.
         assert len(seen) == 1
         assert str(seen[0].url) == SITE_URL
+
+
+# ------------------------------------------- consulta única aprovada (REQ-047)
+
+CONSULT_URL = "https://93.184.216.34/noticias"
+
+
+class TestFetchApprovedUrl:
+    """Caminho ``consult_approved_url`` — consulta avulsa aprovada.
+
+    Reaplica os guards do caminho site (opt-in, SSRF pré-GET, limites,
+    anti-redirect) sem depender da allowlist; o corpo nunca é auditado
+    (RN-017). Autorização é a aprovação registrada — a borda de uso
+    (``validate_use`` no executor) é responsabilidade do chamador.
+    """
+
+    # SDD: REQ-047/REQ-048 — sem opt-in, sem rede e sem lookup.
+    async def test_blocked_without_opt_in(self) -> None:
+        gateway, audit = _gateway(
+            enabled=False, transport=_no_network(), host_resolver=FakeHostResolver()
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_approved_url(CONSULT_URL)
+        assert exc_info.value.details["reason"] == BLOCK_REASON_NO_OPT_IN
+        assert _blocked_reason(audit) == BLOCK_REASON_NO_OPT_IN
+
+    # SDD: REQ-047 — URL não-https barrada pela normalização (sem rede).
+    @pytest.mark.parametrize(
+        "url",
+        [
+            "http://93.184.216.34/noticias",
+            "https://user:pass@93.184.216.34/x",
+            "https://93.184.216.34#frag",
+        ],
+    )
+    async def test_invalid_url_blocked_before_get(self, url: str) -> None:
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=_no_network(),
+            host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_approved_url(url)
+        assert exc_info.value.details["reason"] == BLOCK_REASON_SSRF_BLOCKED
+        assert _blocked_reason(audit) == BLOCK_REASON_SSRF_BLOCKED
+
+    # SDD: REQ-047, AC-062 — alvo privado bloqueado antes do GET.
+    async def test_ssrf_private_ip_blocked_without_network(self) -> None:
+        host_resolver = FakeHostResolver(default=[ipaddress.ip_address("10.0.0.1")])
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=_no_network(),
+            host_resolver=host_resolver,
+        )
+        with pytest.raises(ExternalTransmissionBlockedError) as exc_info:
+            await gateway.fetch_approved_url("https://interna.test/dados")
+        assert exc_info.value.details["reason"] == BLOCK_REASON_SSRF_BLOCKED
+        assert host_resolver.calls == ["interna.test"]
+
+    # SDD: REQ-047 — sucesso em modo texto: divulgação antes/depois sem corpo.
+    async def test_success_text_mode_discloses_without_body(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html; charset=utf-8"},
+                content=b"<html><body><p>Manchete do dia</p></body></html>",
+                request=request,
+            )
+
+        event_bus = InProcessEventBus()
+        events: list[dict[str, Any]] = []
+
+        async def capture(event: object) -> None:
+            assert isinstance(event, dict)
+            events.append(event)
+
+        event_bus.subscribe(EXTERNAL_USED_EVENT, capture)
+        gateway, audit = _gateway(
+            enabled=True,
+            transport=httpx.MockTransport(handler),
+            event_bus=event_bus,
+            host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
+        )
+        result = await gateway.fetch_approved_url(CONSULT_URL)
+
+        assert result.mode == "text"
+        assert "Manchete do dia" in str(result.payload)
+        assert len(seen) == 1
+        used = [
+            record
+            for record in audit.records
+            if record["action"] == AUDIT_ACTION_EXTERNAL_USED
+        ]
+        assert [record["payload"]["phase"] for record in used] == [
+            "request",
+            "response",
+        ]
+        for record in used:
+            payload = record["payload"]
+            assert payload["provider"] == "consult_approved_url"
+            # Corpo nunca é auditado (RN-017) — só metadados.
+            assert "Manchete do dia" not in json.dumps(payload)
+        assert result.response_bytes > 0
+        assert len(events) == 2
+
+    # SDD: REQ-047 — redirects nunca seguidos (Q-T02 vigente).
+    async def test_redirect_not_followed(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(
+                302,
+                headers={"Location": "http://169.254.169.254/latest/"},
+                request=request,
+            )
+
+        gateway, _ = _gateway(
+            enabled=True,
+            transport=httpx.MockTransport(handler),
+            host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
+        )
+        with pytest.raises(ExternalFetchError):
+            await gateway.fetch_approved_url(CONSULT_URL)
+        assert len(seen) == 1
+
+    # SDD: REQ-047 — corpo acima do teto é truncado no modo texto.
+    async def test_large_text_truncated_at_cap(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/plain"},
+                content=b"y" * 4096,
+                request=request,
+            )
+
+        gateway, _ = _gateway(
+            enabled=True,
+            transport=httpx.MockTransport(handler),
+            limits=ExternalFetchLimits(
+                min_request_interval_seconds=0.0, max_response_bytes=128
+            ),
+            host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
+        )
+        result = await gateway.fetch_approved_url(CONSULT_URL)
+        assert result.mode == "text"
+        assert result.truncated is True
+        assert len(str(result.payload)) <= 128

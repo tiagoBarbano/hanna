@@ -29,6 +29,7 @@ from hanna.features.agents.service import (
 )
 from hanna.features.approvals.repository import ApprovalRequestRepository
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.consult_runner import CHAT_CONSULT_JOB, ConsultRunner
 from hanna.features.chat.proposal_executor import ProposalExecutor
 from hanna.features.chat.proposals import (
     CHAT_PROPOSAL_DETECT_JOB,
@@ -200,23 +201,24 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
     providers: dict[str, ProviderSpec] = {
         "coingecko": coingecko_provider(settings.coingecko_base_url)
     }
-    external_fetch_gateway: ExternalDataGateway | None = None
-    if settings.schedules_enabled:
-        external_fetch_gateway = ExternalDataGateway(
-            ExternalDataPolicy(enabled=settings.external_enabled),
-            audit_repository,
-            providers=providers,
-            site_resolver=RepositorySiteResolver(external_sites_repository),
-            limits=ExternalFetchLimits(
-                timeout_seconds=settings.external_timeout_seconds,
-                connect_timeout_seconds=settings.external_connect_timeout_seconds,
-                max_retries=settings.external_max_retries,
-                max_response_bytes=settings.external_max_response_bytes,
-                min_request_interval_seconds=(
-                    settings.external_min_request_interval_seconds
-                ),
+    # Gateway de acesso externo: criado sempre — a política
+    # ``external_enabled`` bloqueia o tráfego quando desligado (RN-011),
+    # então consultas web funcionam independentemente de agendamentos.
+    external_fetch_gateway = ExternalDataGateway(
+        ExternalDataPolicy(enabled=settings.external_enabled),
+        audit_repository,
+        providers=providers,
+        site_resolver=RepositorySiteResolver(external_sites_repository),
+        limits=ExternalFetchLimits(
+            timeout_seconds=settings.external_timeout_seconds,
+            connect_timeout_seconds=settings.external_connect_timeout_seconds,
+            max_retries=settings.external_max_retries,
+            max_response_bytes=settings.external_max_response_bytes,
+            min_request_interval_seconds=(
+                settings.external_min_request_interval_seconds
             ),
-        )
+        ),
+    )
     schedule_run_runner = ScheduleRunRunner(
         schedule_service,
         schedule_runs_repository,
@@ -244,6 +246,11 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         proposal_approvals=proposal_approvals,
         activities=activity_service,
         audit=audit_repository,
+        # Fast path da consulta web (QO-020): lookup por host + enfileira
+        # o job ``chat_consult`` sem cartão quando o host já está na
+        # allowlist habilitada.
+        sites=ExternalSiteService(pool, external_sites_repository),
+        jobs=job_service,
     )
     proposal_executor = ProposalExecutor(
         pool=pool,
@@ -255,6 +262,16 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         schedules=schedule_service,
         tasks=task_service,
         sites=ExternalSiteService(pool, external_sites_repository),
+        jobs=job_service,
+    )
+    # Consulta à internet no chat (consulta-web-agente — REQ-047): job
+    # ``chat_consult`` fetcha os alvos aprovados e responde via inferência
+    # local (RN-024), citando as origens.
+    consult_runner = ConsultRunner(
+        conversations=conversation_service,
+        inference=inference_client,
+        activities=activity_service,
+        gateway=external_fetch_gateway,
     )
 
     handlers: dict[str, JobHandler] = {
@@ -262,6 +279,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         AGENT_RUN_JOB: agent_runner.run,
         TASK_CREATE_JOB: task_create_runner.run,
         CHAT_PROPOSAL_DETECT_JOB: proposal_detector.run,
+        CHAT_CONSULT_JOB: consult_runner.run,
     }
     if settings.schedules_enabled:
         handlers[SCHEDULE_RUN_JOB] = schedule_run_runner.run
