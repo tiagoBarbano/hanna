@@ -5,20 +5,26 @@
   "title": "Chat que age: propostas de ações com aprovação do usuário",
   "project": "hanna",
   "createdAt": "2026-12-10T02:42:44Z",
-  "updatedAt": "2026-12-10T02:42:45Z",
+  "updatedAt": "2026-12-10T02:42:48Z",
   "artifacts": {
-    "specification": "docs/domains/hanna/chat-que-age/specification.md"
+    "specification": "docs/domains/hanna/chat-que-age/specification.md",
+    "analysis": "docs/domains/hanna/chat-que-age/analysis.md"
   },
   "stages": {
     "specification": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-10T02:42:45Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T02:42:46Z",
       "evidence": [
-        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "docs/domains/hanna/chat-que-age/specification.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-10T02:42:48Z",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "implementationPlan": {
       "status": "not_started"
@@ -61,6 +67,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:46Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/specification.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:47Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:48Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
