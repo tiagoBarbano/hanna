@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "chat-que-age",
+  "title": "Chat que age: propostas de ações com aprovação do usuário",
+  "project": "hanna",
+  "createdAt": "2026-12-10T02:42:44Z",
+  "updatedAt": "2026-12-10T02:42:45Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/chat-que-age/specification.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-10T02:42:45Z",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    "analysis": {
+      "status": "not_started"
+    },
+    "implementationPlan": {
+      "status": "not_started"
+    },
+    "planValidation": {
+      "status": "not_started"
+    },
+    "implementation": {
+      "status": "not_started"
+    },
+    "testing": {
+      "status": "not_started"
+    },
+    "traceability": {
+      "status": "not_started"
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-10T02:42:44Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'chat-que-age'"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:45Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    }
+  ]
+}
