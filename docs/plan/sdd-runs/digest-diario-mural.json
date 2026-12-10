@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "digest-diario-mural",
+  "title": "Digest diário no mural",
+  "project": "hanna",
+  "createdAt": "2026-12-10T14:56:05Z",
+  "updatedAt": "2026-12-10T14:56:05Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/digest-diario-mural/specification.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T14:56:05Z"
+    },
+    "analysis": {
+      "status": "not_started"
+    },
+    "implementationPlan": {
+      "status": "not_started"
+    },
+    "planValidation": {
+      "status": "not_started"
+    },
+    "implementation": {
+      "status": "not_started"
+    },
+    "testing": {
+      "status": "not_started"
+    },
+    "traceability": {
+      "status": "not_started"
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-10T14:56:05Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'digest-diario-mural'"
+      ]
+    }
+  ]
+}
