@@ -5,17 +5,26 @@
   "title": "Digest diário no mural",
   "project": "hanna",
   "createdAt": "2026-12-10T14:56:05Z",
-  "updatedAt": "2026-12-10T14:56:05Z",
+  "updatedAt": "2026-12-10T14:56:08Z",
   "artifacts": {
-    "specification": "docs/domains/hanna/digest-diario-mural/specification.md"
+    "specification": "docs/domains/hanna/digest-diario-mural/specification.md",
+    "analysis": "docs/domains/hanna/digest-diario-mural/analysis.md"
   },
   "stages": {
     "specification": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T14:56:05Z"
+      "status": "approved",
+      "updatedAt": "2026-12-10T14:56:07Z",
+      "evidence": [
+        "docs/domains/hanna/digest-diario-mural/specification.md (aprovação explícita na conversa, 2026-12-10; defaults QO-001..004 aceitos)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T14:56:08Z",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "implementationPlan": {
       "status": "not_started"
@@ -48,6 +57,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "run criado via sdd/scripts/control.py new 'digest-diario-mural'"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:06Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:07Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/digest-diario-mural/specification.md (aprovação explícita na conversa, 2026-12-10; defaults QO-001..004 aceitos)"
+      ]
+    },
+    {
+      "at": "2026-12-10T14:56:08Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
