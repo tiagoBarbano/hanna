@@ -205,7 +205,14 @@ class ApprovalService:
             else:
                 decision_options = {"remember": True}
         decided = await self._repository.decide(
-            request_id, new_status, now=self._clock(), decision_options=decision_options
+            request_id,
+            new_status,
+            now=self._clock(),
+            # Aninha sob ``decision_options``: o executor consome a opção
+            # de "lembrar" a partir daqui (D-3).
+            payload_patch={"decision_options": decision_options}
+            if decision_options
+            else None,
         )
         if decided is None:
             raise ConflictError(

@@ -25,6 +25,10 @@ from hanna.features.activities.repository import ActivityRepository, AuditLogRep
 from hanna.features.activities.service import ActivityService
 from hanna.features.approvals.repository import ApprovalRequestRepository
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.consult_runner import (
+    CHAT_CONSULT_JOB,
+    CONSULT_FASTPATH_ACTIVITY_KIND,
+)
 from hanna.features.chat.proposal_executor import (
     PROPOSAL_EXEC_ACTIVITY_KIND,
     ProposalExecutor,
@@ -116,10 +120,12 @@ async def _insert_approved_proposal(
     action_type: str,
     params: dict[str, Any],
     user_id: UUID | None = None,
+    decision_options: dict[str, Any] | None = None,
+    question: str | None = None,
 ) -> UUID:
     """Insere diretamente uma solicitação ``chat_proposal`` já APROVADA."""
     uid = user_id or await _user_id(pool)
-    payload = {
+    payload: dict[str, Any] = {
         "conversation_id": str(conversation_id),
         "message_id": str(uuid4()),
         "user_id": str(uid),
@@ -127,6 +133,10 @@ async def _insert_approved_proposal(
         "params": params,
         "justification": "Pedido do usuário no chat.",
     }
+    if decision_options is not None:
+        payload["decision_options"] = decision_options
+    if question is not None:
+        payload["question"] = question
     async with pool.connection() as conn:
         row = await conn.fetchrow(
             "INSERT INTO approval_requests (operation, payload, status, expires_at)"
@@ -139,7 +149,11 @@ async def _insert_approved_proposal(
 
 
 def _detector(
-    pool: DatabasePool, response: str
+    pool: DatabasePool,
+    response: str,
+    *,
+    sites: ExternalSiteService | None = None,
+    jobs: JobService | None = None,
 ) -> tuple[ProposalDetector, _FakeInference]:
     activity_service = ActivityService(ActivityRepository(pool))
     audit = AuditLogRepository(pool)
@@ -162,8 +176,35 @@ def _detector(
         ),
         activities=activity_service,
         audit=audit,
+        sites=sites,
+        jobs=jobs,
     )
     return detector, inference
+
+
+def _jobs_service(pool: DatabasePool) -> JobService:
+    return JobService(
+        pool, JobRepository(pool), AuditLogRepository(pool), retry_base_seconds=0.0
+    )
+
+
+def _sites_service(pool: DatabasePool) -> ExternalSiteService:
+    return ExternalSiteService(
+        pool,
+        ExternalSiteRepository(pool),
+        host_resolver=FakeHostResolver(default=[PUBLIC_IP]),
+    )
+
+
+async def _consult_job_payload(pool: DatabasePool) -> dict[str, Any]:
+    """Payload do job ``chat_consult`` enfileirado (único da suíte)."""
+    async with pool.connection() as conn:
+        row = await conn.fetchrow(
+            "SELECT payload FROM jobs WHERE kind = $1", CHAT_CONSULT_JOB
+        )
+    assert row is not None
+    payload: dict[str, Any] = row["payload"]
+    return payload
 
 
 def _executor(pool: DatabasePool) -> ProposalExecutor:
@@ -218,6 +259,9 @@ async def _cleanup(pool: DatabasePool) -> None:
             PROPOSAL_EXEC_ACTIVITY_KIND,
         )
         await conn.execute("DELETE FROM audit_logs WHERE action LIKE 'chat_proposal%'")
+        await conn.execute(
+            "DELETE FROM jobs WHERE kind = $1", CHAT_CONSULT_JOB
+        )
         await conn.execute(
             "DELETE FROM schedules WHERE title LIKE 'Proposta de teste%'"
         )
@@ -578,3 +622,183 @@ class TestProposalExecutor:
             )
         assert task == 1
         assert site == 1
+
+
+class TestConsultDispatch:
+    """Despacho ``consultar_site`` aprovado (REQ-045/046, D-3)."""
+
+    # SDD: AC-060 — aprovar sem lembrar: job com alvo URL única, sem site
+    async def test_dispatch_without_remember_enqueues_url_target(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id, _ = await _create_conversation_with_turn(pool)
+        await _insert_approved_proposal(
+            pool,
+            conversation_id=conversation_id,
+            action_type="consultar_site",
+            params={"urls": ["https://noticias.test/dolar"]},
+            question="Qual a cotação do dólar?",
+        )
+        executor = _executor(pool)
+        processed = await executor.sweep()
+        assert processed == 1
+
+        payload = await _consult_job_payload(pool)
+        assert payload["targets"] == [{"url": "https://noticias.test/dolar"}]
+        assert payload["question"] == "Qual a cotação do dólar?"
+        async with pool.connection() as conn:
+            sites = await conn.fetchval("SELECT count(*) FROM external_sites")
+        assert sites == 0  # nada entra na allowlist sem "lembrar"
+
+    # SDD: AC-061 — aprovar com lembrar: site na allowlist + alvo site_id
+    async def test_dispatch_with_remember_creates_site_and_uses_site_id(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id, _ = await _create_conversation_with_turn(pool)
+        user_id = await _user_id(pool)
+        await _insert_approved_proposal(
+            pool,
+            conversation_id=conversation_id,
+            action_type="consultar_site",
+            params={"urls": ["https://noticias.test/dolar"]},
+            user_id=user_id,
+            decision_options={"remember": True},
+        )
+        executor = _executor(pool)
+        processed = await executor.sweep()
+        assert processed == 1
+
+        payload = await _consult_job_payload(pool)
+        targets = payload["targets"]
+        assert len(targets) == 1
+        assert targets[0]["url"] == "https://noticias.test/dolar"
+        assert targets[0]["site_id"]  # caminho allowlist
+        async with pool.connection() as conn:
+            site = await conn.fetchrow(
+                "SELECT url, enabled FROM external_sites WHERE user_id = $1",
+                str(user_id),
+            )
+        assert site is not None
+        assert site["enabled"] is True
+
+
+class TestAllowlistFastpath:
+    """Fast path do detector: host já na allowlist dispensa cartão (QO-020)."""
+
+    _CONSULT_RESPONSE = json.dumps(
+        {
+            "proposals": [
+                {
+                    "action_type": "consultar_site",
+                    "params": {"urls": ["https://noticias.test/dolar"]},
+                    "justification": "Usuário perguntou a cotação do dólar.",
+                }
+            ]
+        }
+    )
+
+    async def _seed_site(
+        self, pool: DatabasePool, *, url: str, enabled: bool
+    ) -> ExternalSiteService:
+        sites = _sites_service(pool)
+        site = await sites.create(
+            user_id=await _user_id(pool), name="Notícias", url=url
+        )
+        if not enabled:
+            await sites.set_enabled(
+                user_id=site.user_id, site_id=site.id, enabled=False
+            )
+        return sites
+
+    # SDD: AC-061 (QO-020) — sem cartão, job enfileirado + atalho auditável
+    async def test_enabled_host_skips_card_and_enqueues_job(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id, assistant_message_id = await _create_conversation_with_turn(
+            pool
+        )
+        sites = await self._seed_site(
+            pool, url="https://noticias.test/dolar", enabled=True
+        )
+        detector, _ = _detector(
+            pool, self._CONSULT_RESPONSE, sites=sites, jobs=_jobs_service(pool)
+        )
+        await detector.run(
+            {
+                "conversation_id": str(conversation_id),
+                "assistant_message_id": str(assistant_message_id),
+            }
+        )
+
+        async with pool.connection() as conn:
+            count = await conn.fetchval(
+                "SELECT count(*) FROM approval_requests WHERE operation = $1",
+                CHAT_PROPOSAL_OPERATION,
+            )
+            activity = await conn.fetchrow(
+                "SELECT payload FROM activities WHERE kind = $1 "
+                "AND payload->>'conversation_id' = $2",
+                CONSULT_FASTPATH_ACTIVITY_KIND,
+                str(conversation_id),
+            )
+        assert count == 0  # nenhum cartão
+        payload = await _consult_job_payload(pool)
+        assert len(payload["targets"]) == 1
+        assert payload["targets"][0]["url"] == "https://noticias.test/dolar"
+        assert payload["targets"][0]["site_id"]
+        # V-02: atalho auditável com host + site_id.
+        assert activity is not None
+        assert activity["payload"]["hosts"] == ["noticias.test"]
+        assert activity["payload"]["site_ids"]
+
+    # SDD: V-02 — site desabilitado nunca autoriza o atalho
+    async def test_disabled_site_falls_back_to_card(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id, assistant_message_id = await _create_conversation_with_turn(
+            pool
+        )
+        sites = await self._seed_site(
+            pool, url="https://noticias.test/dolar", enabled=False
+        )
+        detector, _ = _detector(
+            pool, self._CONSULT_RESPONSE, sites=sites, jobs=_jobs_service(pool)
+        )
+        await detector.run(
+            {
+                "conversation_id": str(conversation_id),
+                "assistant_message_id": str(assistant_message_id),
+            }
+        )
+
+        async with pool.connection() as conn:
+            count = await conn.fetchval(
+                "SELECT count(*) FROM approval_requests WHERE operation = $1",
+                CHAT_PROPOSAL_OPERATION,
+            )
+        assert count == 1  # cartão normal de aprovação
+
+    # SDD: REQ-045 — host desconhecido gera cartão com a pergunta (V-04)
+    async def test_unknown_host_creates_card_with_question(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id, assistant_message_id = await _create_conversation_with_turn(
+            pool
+        )
+        detector, _ = _detector(pool, self._CONSULT_RESPONSE)
+        await detector.run(
+            {
+                "conversation_id": str(conversation_id),
+                "assistant_message_id": str(assistant_message_id),
+            }
+        )
+
+        async with pool.connection() as conn:
+            row = await conn.fetchrow(
+                "SELECT payload FROM approval_requests WHERE operation = $1",
+                CHAT_PROPOSAL_OPERATION,
+            )
+        assert row is not None
+        assert row["payload"]["action_type"] == "consultar_site"
+        # V-04: pergunta original no payload para o job ``chat_consult``.
+        assert row["payload"]["question"]

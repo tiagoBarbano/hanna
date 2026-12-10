@@ -279,7 +279,7 @@ class FakeApprovalRepository:
         new_status: str,
         *,
         now: datetime,
-        decision_options: dict[str, Any] | None = None,
+        payload_patch: dict[str, Any] | None = None,
     ) -> ApprovalRequest | None:
         for index, request in enumerate(self.rows):
             if (
@@ -289,7 +289,7 @@ class FakeApprovalRepository:
             ):
                 payload = {
                     **request.payload,
-                    **(decision_options or {}),
+                    **(payload_patch or {}),
                 }
                 updated = ApprovalRequest(
                     id=request.id,

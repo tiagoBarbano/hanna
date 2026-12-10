@@ -314,3 +314,38 @@ class TestApprovalDecisions:
             if row.activity.kind == APPROVAL_ACTIVITY_KIND
         )
         assert activity.status == "CANCELADA"
+
+
+class TestRememberDecisionOption:
+    """D-3 — "lembrar este domínio" (consulta-web-agente).
+
+    O merge é atômico (V-01): a opção entra no ``payload`` no mesmo
+    UPDATE da decisão; só surte efeito em ``chat_proposal``.
+    """
+
+    async def test_approve_remember_merges_into_payload(
+        self, bundle: ApprovalBundle
+    ) -> None:
+        request = await bundle.service.create_request(operation="chat_proposal")
+        decided = await bundle.service.approve(request.id, remember=True)
+        assert decided.status == "APROVADA"
+        assert decided.payload["decision_options"] == {"remember": True}
+
+    async def test_approve_without_remember_leaves_payload_untouched(
+        self, bundle: ApprovalBundle
+    ) -> None:
+        request = await bundle.service.create_request(operation="chat_proposal")
+        decided = await bundle.service.approve(request.id)
+        assert "decision_options" not in decided.payload
+
+    async def test_remember_ignored_for_other_operations(
+        self, bundle: ApprovalBundle
+    ) -> None:
+        request = await bundle.service.create_request(operation="cleanup /tmp")
+        decided = await bundle.service.approve(request.id, remember=True)
+        assert "decision_options" not in decided.payload
+
+    async def test_deny_ignores_remember(self, bundle: ApprovalBundle) -> None:
+        request = await bundle.service.create_request(operation="chat_proposal")
+        decided = await bundle.service.deny(request.id)
+        assert "decision_options" not in decided.payload
