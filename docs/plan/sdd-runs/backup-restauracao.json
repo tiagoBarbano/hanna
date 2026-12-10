@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "backup-restauracao",
+  "title": "Backup e restauração agendados com verificação",
+  "project": "hanna",
+  "createdAt": "2026-12-10T20:28:30Z",
+  "updatedAt": "2026-12-10T20:28:31Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/backup-restauracao/specification.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-10T20:28:31Z",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    "analysis": {
+      "status": "not_started"
+    },
+    "implementationPlan": {
+      "status": "not_started"
+    },
+    "planValidation": {
+      "status": "not_started"
+    },
+    "implementation": {
+      "status": "not_started"
+    },
+    "testing": {
+      "status": "not_started"
+    },
+    "traceability": {
+      "status": "not_started"
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-10T20:28:30Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "run criado via sdd/scripts/control.py new 'backup-restauracao'"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:31Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    }
+  ]
+}
