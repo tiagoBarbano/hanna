@@ -5,10 +5,11 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:34Z",
+  "updatedAt": "2026-12-10T20:28:37Z",
   "artifacts": {
     "specification": "docs/domains/hanna/backup-restauracao/specification.md",
-    "analysis": "docs/domains/hanna/backup-restauracao/analysis.md"
+    "analysis": "docs/domains/hanna/backup-restauracao/analysis.md",
+    "implementationPlan": "docs/domains/hanna/backup-restauracao/implementation-plan.md"
   },
   "stages": {
     "specification": {
@@ -20,14 +21,19 @@
       "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-10T20:28:34Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T20:28:35Z",
       "evidence": [
-        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovação confirmada na conversa em 2026-12-10; docs/domains/hanna/backup-restauracao/analysis.md — riscos 1-5 registrados para resolução no plano, sem conflito com a specification"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-10T20:28:37Z",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "planValidation": {
       "status": "not_started"
@@ -97,6 +103,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:35Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovação confirmada na conversa em 2026-12-10; docs/domains/hanna/backup-restauracao/analysis.md — riscos 1-5 registrados para resolução no plano, sem conflito com a specification"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:36Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:37Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
