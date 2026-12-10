@@ -45,6 +45,9 @@ services:
       # Backup (backup-restauracao): listagem de cópias em GET /backups
       # (REQ-060) varre este diretório (somente leitura no contêiner).
       HANNA_BACKUP_DIR: /var/backups/hanna
+      # Restore (REQ-059/RN-026): com a flag desligada o endpoint recusa
+      # explicitamente (V-04 — sem job órfão na fila).
+      HANNA_BACKUP_ENABLED: ${HANNA_BACKUP_ENABLED:-false}
     volumes:
       - hanna_backups:/var/backups/hanna:ro
     depends_on:

@@ -30,6 +30,7 @@ import subprocess
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 from uuid import UUID
 
 from hanna.features.activities.repository import AuditLogRepository
@@ -55,6 +56,23 @@ _ARTIFACT_PATTERN = re.compile(r"^hanna-\d{8}T\d{6}Z\.dump\.gpg$")
 CommandExecutor = Callable[
     [list[str], dict[str, str], float], subprocess.CompletedProcess[str]
 ]
+
+
+def _pg_env(database_url: str) -> dict[str, str]:
+    """Decompõe a URL do banco em envs libpq (PGHOST/PGPORT/PGUSER/...).
+
+    A credencial viaja apenas pelas variáveis de ambiente do subprocesso
+    (RNF-013 — nunca em argv, onde ``ps`` a exibiria). ``pg_restore`` não
+    aceita a URI diretamente no argv nem a mesma env usada pelo app.
+    """
+    parsed = urlparse(database_url)
+    return {
+        "PGHOST": parsed.hostname or "127.0.0.1",
+        "PGPORT": str(parsed.port or 5432),
+        "PGUSER": unquote(parsed.username) if parsed.username else "hanna",
+        "PGPASSWORD": unquote(parsed.password) if parsed.password else "",
+        "PGDATABASE": unquote(parsed.path.lstrip("/")) or "hanna",
+    }
 
 
 class RestoreRunner:
@@ -152,8 +170,8 @@ class RestoreRunner:
                     return
 
                 # 3) pg_restore destrutivo controlado (timeout — RNF-014).
-                #    A credencial vai apenas pelo env (PGDATABASE), nunca
-                #    em argv (RNF-013).
+                #    A credencial vai apenas pelas envs libpq derivadas da
+                #    URL do banco, nunca em argv (RNF-013).
                 restored = await self._run_command(
                     [
                         "pg_restore",
@@ -165,9 +183,11 @@ class RestoreRunner:
                     cwd=None,
                 )
                 if restored.returncode != 0:
-                    await self._fail(
-                        activity_id, "pg_restore falhou ao restaurar a cópia"
-                    )
+                    detail = _short_reason(restored.stderr)
+                    reason = "pg_restore falhou ao restaurar a cópia"
+                    if detail:
+                        reason = f"{reason}: {detail}"
+                    await self._fail(activity_id, reason)
                     return
             finally:
                 with contextlib.suppress(OSError):
@@ -188,13 +208,12 @@ class RestoreRunner:
     async def _run_command(
         self, args: list[str], *, cwd: str | None
     ) -> subprocess.CompletedProcess[str]:
-        """Executa um comando com o env de banco e o timeout de restore."""
+        """Executa um comando com as envs libpq e o timeout de restore."""
+        env = {**os.environ, **_pg_env(self._database_url)}
         if self._executor is not None:
-            env = {**os.environ, "PGDATABASE": self._database_url}
             return self._executor(args, env, self._restore_timeout)
 
         def _run() -> subprocess.CompletedProcess[str]:
-            env = {**os.environ, "PGDATABASE": self._database_url}
             return subprocess.run(  # noqa: S603 — comandos internos versionados
                 args,
                 env=env,
@@ -232,6 +251,15 @@ class RestoreRunner:
             # Notificação é melhor esforço: não derruba o runner nem
             # mascara o registro FALHOU já gravado.
             logger.warning("backup_restore_notification_failed")
+
+
+def _short_reason(stderr: str) -> str:
+    """Primeira linha útil do stderr (mesmo critério do BackupRunner)."""
+    for line in stderr.splitlines():
+        line = line.strip()
+        if line:
+            return line
+    return ""
 
 
 __all__ = [
