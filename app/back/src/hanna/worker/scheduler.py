@@ -9,9 +9,14 @@ verificação preguiçosa na borda de uso (``ApprovalService.validate_use``).
 
 # SDD: RN-003, RN-004, AC-022
 # SDD: REQ-017, AC-027 (varredura de agendamentos — agendamentos-tarefas)
+# SDD: REQ-042, AC-056 (varredura de propostas aprovadas — chat-que-age)
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.proposal_executor import (
+    PROPOSAL_SWEEP_INTERVAL_SECONDS,
+    ProposalExecutor,
+)
 from hanna.features.schedules.service import ScheduleService
 from hanna.shared.logging import get_logger
 
@@ -25,6 +30,9 @@ EXPIRATION_RECONCILE_JOB_ID = "reconcile_expirations"
 
 #: Nome estável do job de varredura de agendamentos (plano §4.4).
 SCHEDULES_SWEEP_JOB_ID = "schedules_sweep"
+
+#: Nome estável do job de varredura de propostas do chat (chat-que-age).
+PROPOSAL_SWEEP_JOB_ID = "proposal_sweep"
 
 
 async def reconcile_expirations(approval_service: ApprovalService) -> int:
@@ -47,14 +55,32 @@ async def run_schedules_sweep(schedule_service: ScheduleService) -> int:
     return result.runs_enqueued
 
 
+async def run_proposal_sweep(executor: ProposalExecutor) -> int:
+    """Passada da varredura de propostas aprovadas (chat-que-age — V-02).
+
+    Returns:
+        Quantidade de propostas processadas nesta passagem.
+    """
+    return await executor.sweep()
+
+
 def build_scheduler(
     approval_service: ApprovalService,
     *,
     schedule_service: ScheduleService | None = None,
     sweep_interval_seconds: float = 30.0,
+    proposal_executor: ProposalExecutor | None = None,
 ) -> AsyncIOScheduler:
-    """Cria o scheduler com reconciliação (30 s) e, opcionalmente, a
-    varredura de agendamentos (``HANNA_SCHEDULES_ENABLED``)."""
+    """Cria o scheduler com reconciliação (30 s), varredura de agendamentos
+    (``HANNA_SCHEDULES_ENABLED``) e, opcionalmente, a varredura de
+    propostas do chat (``chat-que-age``).
+
+    Os três jobs usam ``misfire_grace_time=None``: são varreduras
+    idempotentes que devem executar sempre que o gatilho dispara. O default
+    do APScheduler (1 s) descarta ciclos inteiros em hosts com deriva de
+    relógio (observado em validação: ~2,2 s de atraso por ciclo fazia o
+    sweep de propostas pular a execução de propostas aprovadas).
+    """
     scheduler = AsyncIOScheduler()
     scheduler.add_job(
         reconcile_expirations,
@@ -65,6 +91,7 @@ def build_scheduler(
         replace_existing=True,
         max_instances=1,
         coalesce=True,
+        misfire_grace_time=None,
     )
     if schedule_service is not None:
         scheduler.add_job(
@@ -76,5 +103,18 @@ def build_scheduler(
             replace_existing=True,
             max_instances=1,
             coalesce=True,
+            misfire_grace_time=None,
+        )
+    if proposal_executor is not None:
+        scheduler.add_job(
+            run_proposal_sweep,
+            "interval",
+            seconds=PROPOSAL_SWEEP_INTERVAL_SECONDS,
+            id=PROPOSAL_SWEEP_JOB_ID,
+            kwargs={"executor": proposal_executor},
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=None,
         )
     return scheduler

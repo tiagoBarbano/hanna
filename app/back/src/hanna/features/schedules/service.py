@@ -225,7 +225,12 @@ class ScheduleService:
         external_provider: str | None = None,
         external_config: dict[str, Any] | None = None,
     ) -> Schedule:
-        """Cria agendamento autenticado (RN-012 — só o router chama)."""
+        """Cria agendamento autenticado (RN-012).
+
+        Pontos de entrada autorizados: o router (formulário da UI) e o
+        executor de propostas do chat (``features/chat/proposal_executor``
+        — somente após aprovação humana explícita, ``chat-que-age``).
+        """
         if task_kind not in TASK_KINDS:
             msg = f"task_kind inválido: {task_kind}"
             raise ScheduleValidationError(msg, "invalid_task_kind")

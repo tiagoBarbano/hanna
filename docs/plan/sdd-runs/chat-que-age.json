@@ -5,11 +5,13 @@
   "title": "Chat que age: propostas de ações com aprovação do usuário",
   "project": "hanna",
   "createdAt": "2026-12-10T02:42:44Z",
-  "updatedAt": "2026-12-10T02:42:53Z",
+  "updatedAt": "2026-12-10T02:43:02Z",
   "artifacts": {
     "specification": "docs/domains/hanna/chat-que-age/specification.md",
     "analysis": "docs/domains/hanna/chat-que-age/analysis.md",
-    "implementationPlan": "docs/domains/hanna/chat-que-age/implementation-plan.md"
+    "implementationPlan": "docs/domains/hanna/chat-que-age/implementation-plan.md",
+    "traceability": "docs/domains/hanna/chat-que-age/traceability.md",
+    "independentReview": "docs/domains/hanna/chat-que-age/independent-review.md"
   },
   "stages": {
     "specification": {
@@ -37,23 +39,41 @@
       "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-10T02:42:53Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T02:42:54Z",
       "evidence": [
-        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "docs/domains/hanna/chat-que-age/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-07 incorporadas no plano; aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T02:42:56Z",
+      "evidence": [
+        "implementacao backend+frontend completa (detecao pos-turno, varredura de propostas, cartoes de aprova no chat); 371/371 pytest; ruff/mypy limpos; validacao ao vivo AC-056/057/059"
+      ]
     },
     "testing": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T02:42:58Z",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/testing-evidence.md (371/371 pytest; stack Docker: AC-056 duas execucoes, AC-057, AC-059; correcao misfire_grace_time; endurecimento do parse)"
+      ]
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T02:43:00Z",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/traceability.md (5/5 REQ, 2/2 RN, 4/4 AC, 7/7 ressalvas V-01..V-07)"
+      ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T02:43:02Z",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/testing-evidence.md + docs/domains/hanna/chat-que-age/independent-review.md (adendo R-01..R-04 corrigidos; 372/372 pytest; confirmacao humana ao vivo na UI em 2026-12-10: proposta aprovada -> agendamento Resumo da manha ATIVO em ~1s, atividade CONCLUIDA)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -158,6 +178,96 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:54Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/plan-validation.md (veredito APROVADO COM RESSALVAS; V-01..V-07 incorporadas no plano; aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:55Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:56Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "implementacao backend+frontend completa (detecao pos-turno, varredura de propostas, cartoes de aprova no chat); 371/371 pytest; ruff/mypy limpos; validacao ao vivo AC-056/057/059"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:57Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'in_progress' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:58Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/testing-evidence.md (371/371 pytest; stack Docker: AC-056 duas execucoes, AC-057, AC-059; correcao misfire_grace_time; endurecimento do parse)"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:59Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'in_progress' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:43:00Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/traceability.md (5/5 REQ, 2/2 RN, 4/4 AC, 7/7 ressalvas V-01..V-07)"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:43:01Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'in_progress' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:43:02Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/testing-evidence.md + docs/domains/hanna/chat-que-age/independent-review.md (adendo R-01..R-04 corrigidos; 372/372 pytest; confirmacao humana ao vivo na UI em 2026-12-10: proposta aprovada -> agendamento Resumo da manha ATIVO em ~1s, atividade CONCLUIDA)"
       ]
     }
   ]

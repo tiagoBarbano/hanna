@@ -11,6 +11,7 @@ com guarda de idempotência (reexecução de job não duplica mensagem).
 """
 
 # SDD: REQ-002, REQ-003, REQ-004, RN-009, AC-002, AC-003, AC-004
+# SDD: REQ-040, RN-023 (enfileiramento da detecção de propostas — chat-que-age)
 import asyncio
 import json
 import time
@@ -19,6 +20,7 @@ from typing import Any
 from uuid import UUID
 
 from hanna.features.activities.service import ActivityService
+from hanna.features.chat.proposals import CHAT_PROPOSAL_DETECT_JOB
 from hanna.features.chat.repository import (
     INITIAL_CURSOR_ID,
     INITIAL_CURSOR_TS,
@@ -28,6 +30,7 @@ from hanna.features.conversations.service import (
     TURN_ACTIVITY_KIND,
     ConversationService,
 )
+from hanna.features.jobs.service import JobService
 from hanna.inference.client import (
     InferenceClient,
     InferenceError,
@@ -121,7 +124,9 @@ class AssistantTurnRunner:
 
     Fluxo: contexto (histórico + memória) → geração local via
     ``InferenceClient`` (stream agregado; TTFT medido para RN-010) →
-    persistência atômica da mensagem do assistente → registro de atividade.
+    persistência atômica da mensagem do assistente → registro de atividade
+    → enfileiramento da detecção de propostas (``chat_proposal_detect``,
+    idempotente por mensagem — RN-023: fora do streaming do turno).
     """
 
     def __init__(
@@ -130,11 +135,13 @@ class AssistantTurnRunner:
         conversations: ConversationService,
         inference: InferenceClient,
         activity_service: ActivityService,
+        job_service: JobService | None = None,
     ) -> None:
         self._pool = pool
         self._conversations = conversations
         self._inference = inference
         self._activities = activity_service
+        self._jobs = job_service
 
     async def run(self, payload: dict[str, Any]) -> None:
         """Executa um turno; levanta exceção em falha (retry/DEAD via JobService)."""
@@ -204,6 +211,17 @@ class AssistantTurnRunner:
             metrics=metrics,
             summary=f"Turno do assistente {turn_id} concluído",
         )
+        if self._jobs is not None:
+            # Detecção de propostas fora do streaming (RN-023): job
+            # assíncrono idempotente por mensagem do assistente.
+            await self._jobs.enqueue(
+                kind=CHAT_PROPOSAL_DETECT_JOB,
+                payload={
+                    "conversation_id": str(conversation_id),
+                    "assistant_message_id": str(message.id),
+                },
+                idempotency_key=f"chat_proposal_detect:{message.id}",
+            )
         logger.info("assistant_turn_done", **metrics)
 
     async def _record_activity(

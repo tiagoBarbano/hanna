@@ -4,8 +4,9 @@
 ``POST /schedules/{id}/pause|cancel`` • ``GET /schedules/{id}/runs`` •
 ``GET /schedule-runs/{id}`` • ``POST /schedule-runs/{id}/cancel`` —
 REQ-016..021, AC-027/031/032. Router apenas valida contratos e chama o
-Service; a criação é o ÚNICO ponto de entrada de ``create_schedule``
-(RN-012 — verificado por ``test_schedule_no_autonomous_creation``).
+Service; os pontos de entrada de ``create_schedule`` são este router e o
+executor de propostas do chat (apenas após aprovação humana explícita —
+RN-012, verificado por ``test_schedule_no_autonomous_creation``).
 """
 
 # SDD: REQ-016, REQ-017, REQ-019, REQ-020, RN-012, AC-027, AC-031, AC-032

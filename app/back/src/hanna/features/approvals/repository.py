@@ -134,6 +134,73 @@ class ApprovalRequestRepository:
             )
         return map_rows(rows, _row_to_request)
 
+    async def list_by_operation_status(
+        self,
+        *,
+        operation: str,
+        status: ApprovalStatus,
+        limit: int = 100,
+        exclude_marked_by: tuple[str, str] | None = None,
+    ) -> list[ApprovalRequest]:
+        """Solicitações de uma operação em um estado (varredura de execução).
+
+        Usada pela varredura de propostas do chat (``chat-que-age`` —
+        ``operation="chat_proposal"``, ``status="APROVADA"``).
+
+        Args:
+            exclude_marked_by: par ``(kind, payload_key)``; solicitações que
+                já possuem atividade ``kind`` com
+                ``payload->>payload_key = id`` são excluídas na consulta.
+                Evita que o batch da varredura fique ocupado por
+                propostas já processadas (R-01 da revisão independente —
+                starvation de propostas novas além do limite).
+        """
+        exclude_clause = ""
+        params: list[Any] = [operation, status]
+        if exclude_marked_by is not None:
+            kind, key = exclude_marked_by
+            exclude_clause = (
+                " AND NOT EXISTS (SELECT 1 FROM activities a"
+                " WHERE a.kind = $3"
+                f" AND a.payload->>'{key}' = ar.id::text)"
+            )
+            params.append(kind)
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                f"SELECT {_COLUMNS} FROM approval_requests ar "
+                f"WHERE ar.operation = $1 AND ar.status = $2"
+                f"{exclude_clause} "
+                "ORDER BY ar.created_at, ar.id LIMIT $4",
+                *params,
+                limit,
+            )
+        return map_rows(rows, _row_to_request)
+
+    async def list_by_conversation(
+        self,
+        *,
+        operation: str,
+        conversation_id: UUID,
+        limit: int = 100,
+    ) -> list[ApprovalRequest]:
+        """Solicitações cujo ``payload->>'conversation_id'`` é a conversa.
+
+        Endpoint de leitura de propostas do chat
+        (``GET /conversations/{id}/proposals``).
+        """
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                f"SELECT {_COLUMNS} FROM approval_requests "
+                "WHERE operation = $1 "
+                "AND payload->>'conversation_id' = $2 "
+                "ORDER BY created_at, id LIMIT $3",
+                operation,
+                # payload->>'conversation_id' é texto: asyncpg exige str.
+                str(conversation_id),
+                limit,
+            )
+        return map_rows(rows, _row_to_request)
+
 
 def _row_to_request(row: asyncpg.Record | None) -> ApprovalRequest | None:
     if row is None:

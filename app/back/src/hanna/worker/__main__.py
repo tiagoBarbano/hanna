@@ -29,6 +29,12 @@ from hanna.features.agents.service import (
 )
 from hanna.features.approvals.repository import ApprovalRequestRepository
 from hanna.features.approvals.service import ApprovalService
+from hanna.features.chat.proposal_executor import ProposalExecutor
+from hanna.features.chat.proposals import (
+    CHAT_PROPOSAL_DETECT_JOB,
+    CHAT_PROPOSAL_TTL,
+    ProposalDetector,
+)
 from hanna.features.chat.service import AssistantTurnRunner
 from hanna.features.conversations.repository import (
     ConversationRepository,
@@ -42,6 +48,7 @@ from hanna.features.external_sites.repository import (
     ExternalSiteRepository,
     RepositorySiteResolver,
 )
+from hanna.features.external_sites.service import ExternalSiteService
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
 from hanna.features.memory.repository import MemoryRepository
@@ -92,6 +99,8 @@ class WorkerComponents:
     conversation_service: ConversationService
     inference_client: InferenceClient
     schedule_service: ScheduleService | None
+    proposal_detector: ProposalDetector
+    proposal_executor: ProposalExecutor
     poller: Poller
     scheduler: AsyncIOScheduler
 
@@ -106,7 +115,9 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
     - ``agent_run`` — runner de agentes via inferência local
       (SDD: REQ-007, REQ-008, AC-008);
     - ``task_create`` — criação de tarefa via conversa (SDD: REQ-011,
-      REQ-012, AC-013).
+      REQ-012, AC-013);
+    - ``chat_proposal_detect`` — detecção de propostas de ação após o
+      turno (SDD: REQ-040, RN-023; chat-que-age).
     """
     activity_service = ActivityService(ActivityRepository(pool))
     audit_repository = AuditLogRepository(pool)
@@ -152,7 +163,11 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         max_tokens=settings.inference_max_tokens,
     )
     turn_runner = AssistantTurnRunner(
-        pool, conversation_service, inference_client, activity_service
+        pool,
+        conversation_service,
+        inference_client,
+        activity_service,
+        job_service=job_service,
     )
     agent_runner = AgentRunRunner(
         pool,
@@ -211,10 +226,42 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         gateway=external_fetch_gateway,
     )
 
+    # Propostas de ação no chat (chat-que-age — plano §2, Alternativa A):
+    # detecção por job (segunda inferência local, TTFT intacto — RN-023)
+    # e execução por varredura periódica com revalidação na borda de uso.
+    # TTL dedicado de 24 h (V-01 da validação do plano — QO-017).
+    # SDD: REQ-040..043, RN-022/023, AC-056..058
+    proposal_approvals = ApprovalService(
+        ApprovalRequestRepository(pool),
+        activity_service,
+        audit_repository,
+        ttl=CHAT_PROPOSAL_TTL,
+    )
+    proposal_detector = ProposalDetector(
+        messages=MessageRepository(pool),
+        conversations=conversation_service,
+        inference=inference_client,
+        proposal_approvals=proposal_approvals,
+        activities=activity_service,
+        audit=audit_repository,
+    )
+    proposal_executor = ProposalExecutor(
+        pool=pool,
+        approvals=ApprovalRequestRepository(pool),
+        approval_service=approval_service,
+        activities=activity_service,
+        audit=audit_repository,
+        conversations=conversation_service,
+        schedules=schedule_service,
+        tasks=task_service,
+        sites=ExternalSiteService(pool, external_sites_repository),
+    )
+
     handlers: dict[str, JobHandler] = {
         ASSISTANT_TURN_JOB_KIND: turn_runner.run,
         AGENT_RUN_JOB: agent_runner.run,
         TASK_CREATE_JOB: task_create_runner.run,
+        CHAT_PROPOSAL_DETECT_JOB: proposal_detector.run,
     }
     if settings.schedules_enabled:
         handlers[SCHEDULE_RUN_JOB] = schedule_run_runner.run
@@ -228,6 +275,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         approval_service,
         schedule_service=(schedule_service if settings.schedules_enabled else None),
         sweep_interval_seconds=settings.schedules_sweep_interval_seconds,
+        proposal_executor=proposal_executor,
     )
 
     return WorkerComponents(
@@ -241,6 +289,8 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         conversation_service=conversation_service,
         inference_client=inference_client,
         schedule_service=(schedule_service if settings.schedules_enabled else None),
+        proposal_detector=proposal_detector,
+        proposal_executor=proposal_executor,
         poller=poller,
         scheduler=scheduler,
     )

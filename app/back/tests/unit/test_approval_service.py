@@ -26,6 +26,8 @@ from hanna.shared.exceptions import ApprovalRequiredError, ConflictError
 from hanna.worker.scheduler import (
     EXPIRATION_RECONCILE_INTERVAL_SECONDS,
     EXPIRATION_RECONCILE_JOB_ID,
+    PROPOSAL_SWEEP_JOB_ID,
+    SCHEDULES_SWEEP_JOB_ID,
     build_scheduler,
     reconcile_expirations,
 )
@@ -185,6 +187,31 @@ class TestApprovalExpiration:
             job.trigger.interval.total_seconds()
             == EXPIRATION_RECONCILE_INTERVAL_SECONDS
         )
+
+    # SDD: REQ-017, REQ-042 — varreduras idempotentes não podem ser
+    # descartadas por atraso de gatilho (default de 1 s do APScheduler
+    # pula ciclos inteiros em hosts com deriva de relógio).
+    async def test_all_scheduled_jobs_tolerate_misfire(self) -> None:
+        """Os três jobs usam ``misfire_grace_time=None`` (sempre executam)."""
+        service = ApprovalService(
+            FakeApprovalRepository(),
+            ActivityService(FakeActivityRepository()),
+            FakeAuditLogRepository(),
+        )
+        scheduler = build_scheduler(
+            service,
+            schedule_service=object(),  # type: ignore[arg-type]
+            proposal_executor=object(),  # type: ignore[arg-type]
+        )
+        job_ids = [
+            EXPIRATION_RECONCILE_JOB_ID,
+            SCHEDULES_SWEEP_JOB_ID,
+            PROPOSAL_SWEEP_JOB_ID,
+        ]
+        for job_id in job_ids:
+            job = scheduler.get_job(job_id)
+            assert job is not None, f"job {job_id} não registrado"
+            assert job.misfire_grace_time is None
 
 
 class TestProtectedOperationCreatesApproval:

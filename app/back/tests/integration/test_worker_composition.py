@@ -15,6 +15,8 @@ Evidencia a superfície testável extraída de ``hanna.worker.__main__``:
 
 SDD: AC-008, AC-015 (base), RN-003, RN-004, REQ-002, REQ-007, REQ-011,
 REQ-017, AC-027 (agendamentos-tarefas)
+SDD: REQ-040, REQ-042, AC-056 (chat-que-age: handler de detecção e
+varredura de propostas)
 """
 
 import asyncpg
@@ -23,6 +25,7 @@ import pytest
 from hanna.config.settings import Settings
 from hanna.features.activities.repository import AuditLogRepository
 from hanna.features.agents.service import AGENT_RUN_JOB
+from hanna.features.chat.proposals import CHAT_PROPOSAL_DETECT_JOB
 from hanna.features.conversations.service import ASSISTANT_TURN_JOB_KIND
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
@@ -33,6 +36,7 @@ from hanna.worker import __main__ as worker_main
 from hanna.worker.poller import Poller
 from hanna.worker.scheduler import (
     EXPIRATION_RECONCILE_JOB_ID,
+    PROPOSAL_SWEEP_JOB_ID,
     SCHEDULES_SWEEP_JOB_ID,
 )
 
@@ -56,16 +60,28 @@ class TestWorkerComposition:
     """Composição do processo worker (superfície testável do __main__)."""
 
     # SDD: REQ-002, REQ-007, REQ-011, AC-008, RN-003
+    # SDD: REQ-040, RN-023 (chat-que-age — handler de detecção)
     async def test_compose_registers_all_job_handlers(
         self, settings: Settings, pool: DatabasePool
     ) -> None:
-        """Os três kinds de job do plano têm handler registrado."""
+        """Os kinds de job do plano têm handler registrado."""
         components = worker_main.compose_worker(settings, pool)
         assert set(components.poller.handlers) == {
             ASSISTANT_TURN_JOB_KIND,
             AGENT_RUN_JOB,
             TASK_CREATE_JOB,
+            CHAT_PROPOSAL_DETECT_JOB,
         }
+
+    # SDD: REQ-042, AC-056 (chat-que-age — varredura de propostas)
+    async def test_compose_registers_proposal_sweep(
+        self, settings: Settings, pool: DatabasePool
+    ) -> None:
+        """O scheduler traz a varredura de propostas aprovadas (V-02)."""
+        components = worker_main.compose_worker(settings, pool)
+        job = components.scheduler.get_job(PROPOSAL_SWEEP_JOB_ID)
+        assert job is not None
+        assert job.trigger.interval.total_seconds() == 30.0
 
     # SDD: RN-003, RN-004, AC-022
     async def test_compose_schedules_expiration_reconciliation(

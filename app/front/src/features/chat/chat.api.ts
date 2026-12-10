@@ -125,3 +125,40 @@ export function sendMessage(
 export function conversationEventsUrl(conversationId: string): string {
   return `${apiBaseUrl}/conversations/${conversationId}/events`;
 }
+
+/**
+ * Proposta de ação derivada de um turno (backend:
+ * `features/chat/dto/proposals.py` — feature chat-que-age). Cada proposta
+ * é uma solicitação de aprovação com `operation=chat_proposal`; as ações
+ * Aprovar/Recusar usam os endpoints vigentes de aprovações.
+ */
+export const chatProposalSchema = z.object({
+  id: z.string(),
+  action_type: z.string(),
+  params: z.record(z.string(), z.unknown()),
+  justification: z.string(),
+  status: z.enum(["PENDENTE", "APROVADA", "REJEITADA", "EXPIRADA"]),
+  created_at: z.string(),
+  expires_at: z.string(),
+  decided_at: z.string().nullable(),
+});
+
+export type ChatProposal = z.infer<typeof chatProposalSchema>;
+
+export const chatProposalListResponseSchema = z.object({
+  items: z.array(chatProposalSchema),
+});
+
+export type ChatProposalListResponse = z.infer<
+  typeof chatProposalListResponseSchema
+>;
+
+/** Lista as propostas de ação de uma conversa (REQ-040). */
+export function listProposals(
+  conversationId: string,
+): Promise<ChatProposalListResponse> {
+  return client.get(
+    `/conversations/${conversationId}/proposals`,
+    chatProposalListResponseSchema,
+  );
+}

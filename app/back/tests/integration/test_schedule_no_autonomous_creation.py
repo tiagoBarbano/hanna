@@ -9,6 +9,9 @@ Camadas verificáveis (plano §2.7):
    existentes (coberto em ``test_schedule_runs_flow.py``).
 
 SDD: REQ-016, RN-012, AC-027, AC-034
+SDD: REQ-042, REQ-043 (executor de propostas — chat-que-age: criação só
+após aprovação humana explícita, mantendo a intenção de "sem criação
+autônoma" da RN-012)
 """
 
 import ast
@@ -18,8 +21,14 @@ import httpx
 
 SRC_ROOT = Path(__file__).resolve().parents[2] / "src" / "hanna"
 
-#: Único módulo autorizado a chamar a criação (RN-012, camada 2).
-AUTHORIZED = "features/schedules/router.py"
+#: Módulos autorizados a chamar a criação (RN-012, camada 2). O executor
+#: de propostas do chat só chama ``create_schedule`` após solicitação
+#: ``APROVADA`` + ``validate_use`` (REQ-042/043 — chat-que-age): a criação
+#: continua sendo iniciativa humana (aprovação explícita no chat).
+AUTHORIZED = {
+    "features/schedules/router.py",
+    "features/chat/proposal_executor.py",
+}
 
 
 def _calls_create_schedule(path: Path) -> bool:
@@ -46,12 +55,16 @@ async def test_create_endpoint_requires_session(client: httpx.AsyncClient) -> No
 
 
 async def test_create_schedule_only_called_by_router() -> None:
-    """Scan estático: só o router chama ``create_schedule`` (camada 2)."""
+    """Scan estático: só os módulos autorizados chamam ``create_schedule``.
+
+    Camada 2 da RN-012: criação só por usuário autenticado (router) ou
+    após aprovação humana explícita (executor de propostas do chat).
+    """
     offenders = [
         str(path.relative_to(SRC_ROOT))
         for path in SRC_ROOT.rglob("*.py")
         if _calls_create_schedule(path)
-        and str(path.relative_to(SRC_ROOT)) != AUTHORIZED
+        and str(path.relative_to(SRC_ROOT)) not in AUTHORIZED
     ]
     assert offenders == []
 

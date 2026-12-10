@@ -2,21 +2,37 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bot, MessageSquare, Pencil, Plus, Send, Trash2, Zap } from "lucide-react";
+import {
+  Bot,
+  Check,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Send,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/http/client";
 import { streamSse } from "@/lib/sse/client";
 import {
+  approveApprovalRequest,
+  denyApprovalRequest,
+} from "@/features/approvals/approvals.api";
+import {
   conversationEventsUrl,
   createConversation,
   deleteConversation,
   listConversations,
   listMessages,
+  listProposals,
   renameConversation,
   sendMessage,
   sseMessageDataSchema,
+  type ChatProposal,
   type ConversationResponse,
   type MessageResponse,
 } from "@/features/chat/chat.api";
@@ -27,6 +43,45 @@ function formatTokensPerSecond(value: number): string {
   return value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 }
 
+/** Rótulos legíveis dos tipos de ação (lista fechada — REQ-041). */
+const ACTION_LABELS: Record<string, string> = {
+  criar_agendamento: "Criar agendamento",
+  criar_tarefa: "Criar tarefa",
+  cadastrar_site: "Cadastrar site",
+};
+
+/** Rótulos legíveis dos parâmetros conhecidos das propostas. */
+const PARAM_LABELS: Record<string, string> = {
+  title: "Título",
+  cron_expression: "Agendamento (cron)",
+  instructions: "Instruções",
+  timezone: "Fuso horário",
+  description: "Descrição",
+  priority: "Prioridade",
+  due_date: "Prazo",
+  name: "Nome",
+  url: "URL",
+};
+
+/** Rótulos dos estados da proposta (aprovação pendente até expirada). */
+const PROPOSAL_STATUS_LABELS: Record<string, string> = {
+  PENDENTE: "Pendente",
+  APROVADA: "Aprovada",
+  REJEITADA: "Recusada",
+  EXPIRADA: "Expirada",
+};
+
+/** Valores de parâmetro viram texto legível (objeto → JSON compacto). */
+function formatParamValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
+  if (typeof value === "object") {
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
 /**
  * Página de chat do MVP (passo 7 — REQ-002): lista de conversas,
  * histórico, envio de mensagem e recebimento da resposta do assistente
@@ -34,12 +89,19 @@ function formatTokensPerSecond(value: number): string {
  *
  * O banco é a fonte de verdade (plano §2.10): mensagens chegam primeiro
  * pelo GET e depois pelo stream SSE, com deduplicação por id.
+ *
+ * Propostas de ação (chat-que-age — REQ-040..044): cartões com
+ * Aprovar/Recusar; o tailer SSE entrega as atividades de proposta
+ * (``chat_proposal``/``chat_proposal_exec``, V-05) e o painel é
+ * recarregado a cada atividade, sem recarregar a página.
  */
 export function ChatView() {
   const router = useRouter();
   const [conversations, setConversations] = useState<ConversationResponse[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageResponse[]>([]);
+  const [proposals, setProposals] = useState<ChatProposal[]>([]);
+  const [decidingId, setDecidingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -81,6 +143,22 @@ export function ChatView() {
     const controller = new AbortController();
     let active = true;
 
+    // Propostas de ação da conversa (chat-que-age — REQ-040): carregam
+    // junto com as mensagens e são recarregadas a cada atividade entregue
+    // pelo SSE (cartões sempre fiéis ao banco, sem recarregar a página).
+    const refreshProposals = () => {
+      listProposals(selectedId)
+        .then((list) => {
+          if (active) {
+            setProposals(list.items);
+          }
+        })
+        .catch(() => {
+          // Falha transitória: mantém os cartões atuais.
+        });
+    };
+    refreshProposals();
+
     listMessages(selectedId)
       .then((list) => {
         if (active) {
@@ -108,7 +186,17 @@ export function ChatView() {
         for await (const frame of streamSse(conversationEventsUrl(selectedId), {
           signal: controller.signal,
         })) {
-          if (!active || frame.event !== "message") {
+          if (!active) {
+            continue;
+          }
+          if (frame.event === "activity") {
+            // Atividades de proposta/execução chegam aqui (V-05): o
+            // recarregamento do painel é barato e mantém os cartões
+            // alinhados com o banco (fonte de verdade).
+            refreshProposals();
+            continue;
+          }
+          if (frame.event !== "message") {
             continue;
           }
           const parsed = sseMessageDataSchema.safeParse(frame.data);
@@ -217,6 +305,40 @@ export function ChatView() {
       setSending(false);
     }
   }, [draft, selectedId, sending, conversations]);
+
+  // Decisão humana sobre uma proposta (REQ-042): usa os endpoints vigentes
+  // de aprovações; o worker executa por varredura após "Aprovar" (V-02).
+  const handleDecision = useCallback(
+    async (proposal: ChatProposal, decision: "approve" | "deny") => {
+      if (decidingId !== null) {
+        return;
+      }
+      setDecidingId(proposal.id);
+      try {
+        const updated =
+          decision === "approve"
+            ? await approveApprovalRequest(proposal.id)
+            : await denyApprovalRequest(proposal.id);
+        setProposals((current) =>
+          current.map((item) =>
+            item.id === proposal.id
+              ? { ...item, status: updated.status, decided_at: updated.decided_at }
+              : item,
+          ),
+        );
+        setError(null);
+      } catch (err: unknown) {
+        setError(
+          err instanceof ApiError
+            ? `Falha ao registrar a decisão: ${err.detail}`
+            : "Falha ao registrar a decisão.",
+        );
+      } finally {
+        setDecidingId(null);
+      }
+    },
+    [decidingId],
+  );
 
   const selected = conversations.find((conversation) => conversation.id === selectedId);
   const headerTitle =
@@ -427,6 +549,85 @@ export function ChatView() {
             <div ref={bottomRef} />
           </div>
         </div>
+
+        {/* Propostas de ação (chat-que-age — REQ-040/AC-056): cartões com
+            tipo, parâmetros legíveis, justificativa e ações Aprovar/Recusar
+            enquanto pendentes. Acessibilidade: contraste AA, foco de
+            teclado visível (anéis padrão do Button) e sem animações. */}
+        {proposals.length > 0 && (
+          <section
+            aria-label="Propostas de ação"
+            className="shrink-0 space-y-2 border-t bg-muted/30 px-4 py-3"
+          >
+            <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              Propostas de ação
+            </h2>
+            {proposals.map((proposal) => (
+              <article
+                key={proposal.id}
+                className="rounded-xl border bg-background p-3 shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-medium">
+                    {ACTION_LABELS[proposal.action_type] ?? proposal.action_type}
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-xs font-medium",
+                      proposal.status === "PENDENTE" &&
+                        "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
+                      proposal.status === "APROVADA" &&
+                        "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100",
+                      (proposal.status === "REJEITADA" ||
+                        proposal.status === "EXPIRADA") &&
+                        "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {PROPOSAL_STATUS_LABELS[proposal.status] ?? proposal.status}
+                  </span>
+                </div>
+                <dl className="mt-2 space-y-1 text-xs">
+                  {Object.entries(proposal.params).map(([key, value]) => (
+                    <div key={key} className="flex gap-2">
+                      <dt className="w-32 shrink-0 text-muted-foreground">
+                        {PARAM_LABELS[key] ?? key}
+                      </dt>
+                      <dd className="min-w-0 break-words">
+                        {formatParamValue(value)}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                {proposal.justification !== "" && (
+                  <p className="mt-2 text-xs text-muted-foreground italic">
+                    {proposal.justification}
+                  </p>
+                )}
+                {proposal.status === "PENDENTE" && (
+                  <div className="mt-3 flex gap-2">
+                    <Button
+                      size="xs"
+                      disabled={decidingId !== null}
+                      onClick={() => void handleDecision(proposal, "approve")}
+                    >
+                      <Check aria-hidden="true" />
+                      Aprovar
+                    </Button>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      disabled={decidingId !== null}
+                      onClick={() => void handleDecision(proposal, "deny")}
+                    >
+                      <X aria-hidden="true" />
+                      Recusar
+                    </Button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </section>
+        )}
 
         {error !== null && (
           <p role="alert" className="px-4 pb-2 text-sm text-destructive">
