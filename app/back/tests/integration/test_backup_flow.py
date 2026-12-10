@@ -238,6 +238,7 @@ class TestRestoreEnqueueValidation:
         service = BackupService(
             backup_dir=str(backup_dir),
             activities=_FakeActivities(),  # type: ignore[arg-type]
+            audit=_FakeAudit(),  # type: ignore[arg-type]
             jobs=jobs,  # type: ignore[arg-type]
             backup_enabled=backup_enabled,
         )

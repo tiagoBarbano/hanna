@@ -1,9 +1,10 @@
 """Service de backup (backup-restauracao — REQ-059/REQ-060).
 
 Listagem: varre ``HANNA_BACKUP_DIR`` (a fonte da verdade são os arquivos em
-disco — decisão B1 do plano) e cruza com as atividades ``backup_daily``
-para marcar quais cópias foram verificadas por uma execução do app. Cópias
-órfãs (geradas fora do app, ex. cron externo legado) são exibidas com
+disco — decisão B1 do plano) e cruza com os metadados ``artifacts`` das
+entradas ``BackupGerado`` em ``audit_logs`` (onde o runner registra as
+cópias verificadas) para marcar o estado da verificação. Cópias órfãs
+(geradas fora do app, ex. cron externo legado) são exibidas com
 verificação ``desconhecida`` — nunca ocultas (V-06).
 
 Restauração (REQ-059/RN-026): o único caminho de enfileiramento do job
@@ -22,9 +23,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from hanna.features.activities.repository import Activity, ActivityRepository
+from hanna.features.activities.repository import (
+    Activity,
+    ActivityRepository,
+    AuditLogRepository,
+)
 from hanna.features.backup.restore_runner import BACKUP_RESTORE_JOB
-from hanna.features.backup.runner import BACKUP_JOB
+from hanna.features.backup.runner import (
+    BACKUP_AUDIT_GENERATED,
+    BACKUP_JOB,
+)
 from hanna.features.jobs.repository import Job
 from hanna.features.jobs.service import JobService
 from hanna.shared.exceptions import ConflictError, NotFoundError
@@ -69,11 +77,13 @@ class BackupService:
         *,
         backup_dir: str,
         activities: ActivityRepository,
+        audit: AuditLogRepository,
         jobs: JobService,
         backup_enabled: bool,
     ) -> None:
         self._backup_dir = backup_dir
         self._activities = activities
+        self._audit = audit
         self._jobs = jobs
         self._backup_enabled = backup_enabled
 
@@ -158,17 +168,17 @@ class BackupService:
     async def _verified_names(self) -> set[str]:
         """Nomes de artefatos registrados como verificados pelo app.
 
-        Percorre as execuções mais recentes e coleta os nomes do payload
-        ``artifacts`` (decisão B1: metadados das cópias em ``payload``).
+        Percorre as entradas ``BackupGerado`` mais recentes de
+        ``audit_logs`` e coleta os nomes do payload ``artifacts`` — é o
+        local onde o runner registra os metadados das cópias verificadas
+        (decisão B1 do plano).
         """
-        items, _total = await self._activities.list_page(
-            kind=BACKUP_JOB, limit=_VERIFICATION_LOOKBACK, offset=0
+        entries, _total = await self._audit.list_page(
+            action=BACKUP_AUDIT_GENERATED, limit=_VERIFICATION_LOOKBACK, offset=0
         )
         verified: set[str] = set()
-        for activity in items:
-            if activity.status != "CONCLUIDA":
-                continue
-            artifacts = (activity.payload or {}).get("artifacts")
+        for entry in entries:
+            artifacts = (entry.payload or {}).get("artifacts")
             if not isinstance(artifacts, list):
                 continue
             for artifact in artifacts:

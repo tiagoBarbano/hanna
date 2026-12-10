@@ -16,7 +16,11 @@ import httpx
 import pytest_asyncio
 from fastapi import FastAPI
 
-from hanna.features.activities.repository import ActivityRepository
+from hanna.features.activities.repository import (
+    ActivityRepository,
+    AuditLogRepository,
+)
+from hanna.features.backup.runner import BACKUP_AUDIT_GENERATED
 from hanna.features.backup.service import BackupService
 from hanna.shared.db import DatabasePool
 from tests.conftest import TEST_PASSWORD
@@ -37,6 +41,7 @@ async def backup_app(
     app.state.backup_service = BackupService(
         backup_dir=str(backup_dir),
         activities=ActivityRepository(pool),
+        audit=AuditLogRepository(pool),
         jobs=app.state.job_service,
         backup_enabled=True,
     )
@@ -57,6 +62,10 @@ async def _seed_activity(
     status: str,
     artifacts: list[dict[str, object]] | None = None,
 ) -> None:
+    """Semeia a atividade ``backup_daily`` (último resultado) e, quando
+    houver artefatos, a entrada ``BackupGerado`` em ``audit_logs`` com o
+    payload ``artifacts`` — é o cruzamento que marca cópias como
+    ``verificada`` (decisão B1 do plano)."""
     async with pool.connection() as conn:
         # dict: o codec jsonb do asyncpg serializa uma única vez
         # (str já seria reencodado como string JSON — R-01 debug).
@@ -68,6 +77,15 @@ async def _seed_activity(
             "seed de teste",
             {"artifacts": artifacts} if artifacts is not None else {},
         )
+        if artifacts is not None:
+            await conn.execute(
+                "INSERT INTO audit_logs (actor, action, target, payload) "
+                "VALUES ($1, $2, $3, $4)",
+                "system",
+                BACKUP_AUDIT_GENERATED,
+                "backup_daily",
+                {"artifacts": artifacts, "verified": True},
+            )
 
 
 class TestBackupStatusEndpoint:
@@ -131,6 +149,7 @@ class TestBackupStatusEndpoint:
         app.state.backup_service = BackupService(
             backup_dir=str(tmp_path / "nao-existe"),
             activities=ActivityRepository(app.state.db_pool),
+            audit=AuditLogRepository(app.state.db_pool),
             jobs=app.state.job_service,
             backup_enabled=True,
         )

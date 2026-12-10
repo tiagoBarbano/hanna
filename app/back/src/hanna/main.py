@@ -337,6 +337,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.backup_service = BackupService(
         backup_dir=settings.backup_dir,
         activities=ActivityRepository(pool),
+        audit=audit_repository,
         jobs=job_service,
         backup_enabled=settings.backup_enabled,
     )

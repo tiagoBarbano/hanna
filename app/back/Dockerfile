@@ -19,7 +19,10 @@ RUN apt-get update \
 # Instalação das dependências primeiro (camada cacheável).
 COPY pyproject.toml alembic.ini ./
 COPY src ./src
-COPY scripts ./scripts
+# backup.sh mantém o modo restrito exigido pelo script (600); a propriedade
+# é do usuário non-root do serviço (uid 10001), sem isso o worker (bash
+# /app/scripts/backup.sh) não consegue ler o arquivo (AC-068).
+COPY --chown=10001:10001 scripts ./scripts
 # torch em build CPU: os serviços api/worker não têm GPU no compose (o
 # llama-server com CUDA é profile opcional); evita a imagem CUDA de vários GB.
 # O extra `embeddings` traz sentence-transformers (plano §2.6; RN-009).

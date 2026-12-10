@@ -40,6 +40,11 @@ BACKUP_JOB = "backup_daily"
 #: Kind da notificação in-app em falha (REQ-058).
 BACKUP_NOTIFICATION_KIND = "backup"
 
+#: Ação de auditoria registrada com os metadados das cópias verificadas
+#: (payload ``artifacts``) — lida pelo BackupService para marcar cópias
+#: como ``verificada`` (decisão B1 do plano).
+BACKUP_AUDIT_GENERATED = "BackupGerado"
+
 #: Timeout defensivo da rotina de backup (segundos).
 BACKUP_TIMEOUT_SECONDS = 900
 
@@ -187,7 +192,7 @@ class BackupRunner:
         )
         await self._audit.record(
             actor="system",
-            action="BackupGerado",
+            action=BACKUP_AUDIT_GENERATED,
             target=f"{BACKUP_JOB}",
             payload={"artifacts": artifacts, "verified": True},
         )
