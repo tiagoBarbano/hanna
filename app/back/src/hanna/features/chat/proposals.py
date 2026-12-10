@@ -94,8 +94,17 @@ _DETECTION_SYSTEM = (
     "external_site_id opcionais), criar_tarefa (params: title obrigatório; "
     "description, priority, due_date opcionais), cadastrar_site (params: "
     "name e url obrigatórios), consultar_site (params: urls obrigatórios — "
-    "lista de 1 a 3 URLs https://; remember opcional, booleano). Sem "
-    "intenção de ação, responda "
+    "lista de 1 a 3 URLs https://; remember opcional, booleano). "
+    "USE consultar_site sempre que o usuário pedir para consultar, "
+    "acessar, pesquisar ou trazer conteúdo de um site/página na internet "
+    "(notícias, cotações, conteúdo de página etc.) ou quando a resposta "
+    "exigir informação externa que você não possui: coloque na lista "
+    "urls os URLs citados pelo usuário ou o site necessário. "
+    "Exemplo de consultar_site: "
+    '{"proposals": [{"action_type": "consultar_site", '
+    '"params": {"urls": ["https://example.com"]}, '
+    '"justification": "Usuário pediu o conteúdo da página"}]}. '
+    "Sem intenção de ação, responda "
     '{"proposals": []}. Nunca inclua segredos, senhas ou chaves. '
     "Máximo de 2 propostas."
 )
