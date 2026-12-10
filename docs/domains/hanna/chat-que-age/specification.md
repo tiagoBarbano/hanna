@@ -1,7 +1,7 @@
 # Specification — Chat que age: propostas de ações com aprovação
 
 - **Run:** `chat-que-age`
-- **Status:** rascunho para aprovação do Product Owner
+- **Status:** aprovada (gate `specification`, Tiago Ventura, 2026-12-09)
 - **Data:** 2026-12-09
 - **Domínio:** hanna / chat
 - **Relacionado:** origem e infraestrutura em

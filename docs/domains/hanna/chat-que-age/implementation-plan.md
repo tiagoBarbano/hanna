@@ -18,25 +18,41 @@
 - validação superficial de parâmetros antes da solicitação (campos
   obrigatórios/tipos) — revalidação completa acontece na execução.
 
-### Passo 2 — criação das solicitações (`features/approvals` reutilizado)
+### Passo 2 — criação das solicitações (resalvas V-01/V-04/V-05/V-06)
 
-- ``ApprovalService.create_request(operation="chat_proposal",
-  payload={conversation_id, message_id, action_type, params,
-  justification})`` — sem migração;
-- evento SSE ``proposal`` na conversa (mesmo canal de eventos do chat);
-- job ``chat_proposal_execute`` criado com idempotência por
-  ``approval_request_id``.
+- **V-01 (TTL):** instância dedicada de ``ApprovalService`` com
+  ``ttl=timedelta(hours=24)`` para propostas (a varredura vigente de
+  ``expire_pending`` opera sobre ``expires_at`` da linha; TTL de 15 min
+  do serviço compartilhado não se aplica); QO-017;
+- payload da solicitação inclui ``user_id`` da conversa (**V-04**) e
+  ``action_type``/``params``/``justification``;
+- criação registra também uma **atividade** ``chat_proposal`` na
+  conversa — é o canal que o tailer SSE vigente entrega (**V-05**:
+  evento ``proposal`` derivado da atividade, sem mexer no tailer) e
+  também o rastro de auditoria da criação;
+- decisão (aprovar/recusar) passa a incluir o resumo da proposta no
+  registro de decisão (**V-06**).
 
-### Passo 3 — execução (`features/chat/proposal_executor.py`)
+### Passo 3 — execução por varredura (`features/chat/proposal_executor.py`)
 
-- handler do job: lê a solicitação;
-  - ``PENDENTE`` → reagendamento curto (aguarda decisão);
+- **V-02:** sem job por proposta com reenfileiramento (conflita com a
+  idempotência ``ON CONFLICT DO NOTHING``); em vez disso, **varredura
+  periódica** no worker (padrão ``schedules_sweep``, intervalo curto)
+  que processa ``approval_requests`` com
+  ``operation='chat_proposal'`` e ``status='APROVADA'``:
   - ``APROVADA`` → ``validate_use`` → despacho por ``action_type`` para
     os serviços existentes (`ScheduleService`/`TaskService`/
     `ExternalSiteService`) com os mesmos DTOs/validações dos formulários
-    → registro em atividades → evento SSE de resultado no chat;
-  - ``REJEITADA``/``EXPIRADA`` → encerra sem efeito (AC-057);
-- erro de execução → atividade ``FALHOU`` + mensagem no chat (REQ-043).
+    (``user_id`` vem do payload — V-04) → registro em atividades →
+    atividade de resultado na conversa (SSE);
+  - **V-03 (idempotência de negócio):** antes de criar o registro, a
+    varredura verifica marcador de execução prévio (atividade/auditoria
+    com o ``approval_request_id``); já executado → pula (janela crash
+    entre efeito e marcação não duplica);
+  - ``REJEITADA``/``EXPIRADA`` não são processadas (sem efeito —
+    AC-057; expiração já vem do ``expire_pending`` vigente);
+- erro de execução → atividade ``FALHOU`` + mensagem no chat (REQ-043);
+  a varredura não reprocessa erro registrado (marcador de falha).
 
 ### Passo 4 — leitura no chat (`features/chat/router.py` + dto)
 
@@ -53,7 +69,11 @@
   de agendamento aprovada → registro criado com paridade de formulário
   (AC-056); recusa → sem efeito (AC-057); tipo fora da lista →
   descartado; execução com parâmetro inválido (revalidação) → erro sem
-  efeito parcial; expiração → cancelada.
+  efeito parcial; expiração → cancelada;
+- adicionais (recomendações da validação): entrega do evento de
+  atividade ``chat_proposal`` pelo SSE (V-05); payload da proposta no
+  registro de decisão (V-06); erro de execução → mensagem no chat;
+  reprocessamento não duplica após marcador (V-03).
 
 ## 2. Frontend (`app/front`)
 
@@ -85,3 +105,4 @@ em cadeia, edição de registros, novos tipos de ação.
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-09 | Plano inicial (6 passos + validação) | Agente SDD |
+| 2026-12-09 | Pós-validação: V-01 (instância dedicada ttl=24h), V-02 (execução por varredura periódica, sem reenfileiramento), V-03 (marcador de idempotência de negócio), V-04 (user_id no payload), V-05 (proposta como atividade → SSE pelo tailer vigente), V-06 (payload no registro de decisão); testes adicionais | Agente SDD |

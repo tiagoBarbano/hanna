@@ -5,10 +5,11 @@
   "title": "Chat que age: propostas de ações com aprovação do usuário",
   "project": "hanna",
   "createdAt": "2026-12-10T02:42:44Z",
-  "updatedAt": "2026-12-10T02:42:48Z",
+  "updatedAt": "2026-12-10T02:42:53Z",
   "artifacts": {
     "specification": "docs/domains/hanna/chat-que-age/specification.md",
-    "analysis": "docs/domains/hanna/chat-que-age/analysis.md"
+    "analysis": "docs/domains/hanna/chat-que-age/analysis.md",
+    "implementationPlan": "docs/domains/hanna/chat-que-age/implementation-plan.md"
   },
   "stages": {
     "specification": {
@@ -20,17 +21,27 @@
       "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-10T02:42:48Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T02:42:49Z",
       "evidence": [
-        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "docs/domains/hanna/chat-que-age/analysis.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T02:42:51Z",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/implementation-plan.md (aprovação explícita na conversa, 2026-12-09)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-10T02:42:53Z",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "implementation": {
       "status": "not_started"
@@ -97,6 +108,56 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:49Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/analysis.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:50Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:51Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/chat-que-age/implementation-plan.md (aprovação explícita na conversa, 2026-12-09)"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:52Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T02:42:53Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
