@@ -237,6 +237,10 @@ class ProposalExecutor:
                     site = await self._sites.create(
                         user_id=user_id, name=normalized.host, url=normalized.url
                     )
+                # R-04 (revisão independente): o alvo é o URL **do site da
+                # allowlist** (criado agora ou reutilizado) — o que o
+                # usuário autorizou ao marcar "lembrar"; o URL proposto
+                # apenas direcionou o cadastro/casamento por host.
                 targets.append({"site_id": str(site.id), "url": site.url})
             else:
                 targets.append({"url": normalized.url})

@@ -373,7 +373,8 @@ class TestProposalDetector:
         assert count == 0  # nada vira solicitação
         assert audit >= 1  # descarte registrado
 
-    # SDD: AC-059 (sem falso positivo)
+    # SDD: AC-059 (sem falso positivo); AC-063 (turno sem necessidade
+    # externa gera zero propostas de consulta)
     async def test_detector_without_intent_creates_nothing(
         self, pool: DatabasePool
     ) -> None:

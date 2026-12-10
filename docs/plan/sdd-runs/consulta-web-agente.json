@@ -9,7 +9,8 @@
   "artifacts": {
     "specification": "docs/domains/hanna/consulta-web-agente/specification.md",
     "analysis": "docs/domains/hanna/consulta-web-agente/analysis.md",
-    "implementationPlan": "docs/domains/hanna/consulta-web-agente/implementation-plan.md"
+    "implementationPlan": "docs/domains/hanna/consulta-web-agente/implementation-plan.md",
+    "traceability": "docs/domains/hanna/consulta-web-agente/traceability.md"
   },
   "stages": {
     "specification": {

@@ -86,7 +86,13 @@ class ConsultRunner:
 
     async def run(self, payload: dict[str, Any]) -> None:
         """Executa uma consulta aprovada no chat."""
-        conversation_id = UUID(str(payload["conversation_id"]))
+        # Payload malformado não é corrigível por retry: registra e encerra
+        # sem atividade pendurada (R-01 da revisão independente).
+        try:
+            conversation_id = UUID(str(payload["conversation_id"]))
+        except (KeyError, ValueError, TypeError):
+            logger.error("chat_consult_invalid_payload", payload=sorted(payload))
+            return
         question = str(payload.get("question") or "")[:MAX_QUESTION_CHARS]
         raw_targets = payload.get("targets")
         targets = [t for t in raw_targets if isinstance(t, dict)] if isinstance(
@@ -133,7 +139,27 @@ class ConsultRunner:
             )
             return
 
-        answer = await self._generate_answer(question, results)
+        try:
+            answer = await self._generate_answer(question, results)
+        except Exception:
+            # Inferência local indisponível: falha a atividade (sem deixar
+            # EM_ANDAMENTO pendurada) e avisa no chat (R-02 da revisão).
+            await self._conversations.persist_assistant_message(
+                conversation_id=conversation_id,
+                content=(
+                    "Não foi possível gerar a resposta da consulta: a "
+                    "inferência local falhou. Tente novamente mais tarde."
+                ),
+            )
+            await self._activities.fail(
+                activity_id, summary="Consulta à internet falhou na resposta"
+            )
+            logger.error(
+                "chat_consult_answer_failed",
+                conversation_id=str(conversation_id),
+                exc_info=True,
+            )
+            return
         await self._conversations.persist_assistant_message(
             conversation_id=conversation_id,
             content=answer,

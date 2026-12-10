@@ -410,3 +410,75 @@ class TestConsultRunnerAllowlistTarget:
         user_prompt = inference.prompts[0][1]["content"]
         assert "---CONTEUDO-EXTERNO---" in user_prompt
         assert "cotation" in user_prompt
+
+class _BrokenInference:
+    """InferenceClient fake que sempre falha (inferência local fora)."""
+
+    async def complete(self, messages: list[dict[str, str]]) -> str:
+        raise RuntimeError("llama-server fora do ar")
+
+
+class TestConsultRunnerRobustness:
+    """Correções pós-revisão independente (R-01/R-02)."""
+
+    # R-01 — payload malformado: registra erro e encerra sem atividade
+    # pendurada nem retry até DEAD.
+    async def test_invalid_payload_logs_and_returns_without_activity(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id = await _conversation(pool)
+        gateway = _gateway(transport=_html_handler())
+        runner, _ = _runner(pool, gateway)
+        await runner.run({"targets": []})  # sem conversation_id
+        await runner.run(  # conversation_id inválido
+            {"conversation_id": "não-uuid", "targets": []}
+        )
+        async with pool.connection() as conn:
+            count = await conn.fetchval(
+                "SELECT count(*) FROM activities WHERE kind = $1 "
+                "AND payload->>'conversation_id' = $2",
+                CONSULT_ACTIVITY_KIND,
+                str(conversation_id),
+            )
+            messages = await conn.fetchval(
+                "SELECT count(*) FROM messages WHERE conversation_id = $1 "
+                "AND role = 'assistant'",
+                str(conversation_id),
+            )
+        assert count == 0  # nenhuma atividade criada
+        assert messages == 0  # nenhum efeito no chat
+
+    # R-02 — inferência falha: atividade FALHOU + mensagem no chat, sem
+    # deixar atividade EM_ANDAMENTO pendurada.
+    async def test_inference_failure_fails_activity_and_notifies(
+        self, pool: DatabasePool
+    ) -> None:
+        conversation_id = await _conversation(pool)
+        gateway = _gateway(transport=_html_handler())
+        runner, _ = _runner(pool, gateway)
+        runner._inference = _BrokenInference()  # type: ignore[attr-defined]
+        await runner.run(
+            {
+                "conversation_id": str(conversation_id),
+                "question": "Cotação?",
+                "targets": [{"url": "https://noticias.test/dolar"}],
+            }
+        )
+        async with pool.connection() as conn:
+            activity = await conn.fetchrow(
+                "SELECT status FROM activities WHERE kind = $1 "
+                "AND payload->>'conversation_id' = $2 "
+                "ORDER BY created_at DESC LIMIT 1",
+                CONSULT_ACTIVITY_KIND,
+                str(conversation_id),
+            )
+            messages = await conn.fetch(
+                "SELECT content FROM messages WHERE conversation_id = $1 "
+                "AND role = 'assistant'",
+                str(conversation_id),
+            )
+        assert activity is not None
+        assert activity["status"] == "FALHOU"
+        assert any(
+            "Não foi possível gerar a resposta" in m["content"] for m in messages
+        )

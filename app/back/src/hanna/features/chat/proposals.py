@@ -473,22 +473,16 @@ class ProposalDetector:
             )
             if site is None:
                 return False
+            # R-04 (revisão independente): o alvo é o URL **do site da
+            # allowlist** — exatamente o conteúdo que o usuário aprovou ao
+            # cadastrar/habilitar o site; o URL proposto apenas direcionou
+            # o casamento por host. O gateway revalida SSRF no fetch.
             targets.append({"site_id": str(site.id), "url": site.url})
             hosts.append(normalized.host)
         if not targets:
             return False
-        await self._jobs.enqueue(
-            kind=CHAT_CONSULT_JOB,
-            payload={
-                "conversation_id": str(conversation_id),
-                "question": question[:MAX_QUESTION_CHARS],
-                "targets": targets,
-            },
-            # Idempotente por mensagem do assistente: reprocessamento do
-            # job de detecção não duplica a consulta.
-            idempotency_key=f"chat_consult:{assistant_message_id}",
-        )
-        # Atividade auditável do atalho (V-02: site_id + host registrados).
+        # Atividade auditável do atalho ANTES do enfileiramento (R-03):
+        # uma consulta executada nunca fica sem registro do atalho.
         await self._activities.start(
             CONSULT_FASTPATH_ACTIVITY_KIND,
             summary="Consulta à internet sem novo cartão (allowlist)",
@@ -499,6 +493,17 @@ class ProposalDetector:
                 "site_ids": [t["site_id"] for t in targets],
             },
             event_type="ConsultaFastPath",
+        )
+        await self._jobs.enqueue(
+            kind=CHAT_CONSULT_JOB,
+            payload={
+                "conversation_id": str(conversation_id),
+                "question": question[:MAX_QUESTION_CHARS],
+                "targets": targets,
+            },
+            # Idempotente por mensagem do assistente: reprocessamento do
+            # job de detecção não duplica a consulta.
+            idempotency_key=f"chat_consult:{assistant_message_id}",
         )
         logger.info(
             "chat_consult_fastpath",
