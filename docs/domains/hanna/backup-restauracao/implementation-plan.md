@@ -15,12 +15,12 @@
 
 | # | Questão (Analysis §7) | Decisão | Justificativa |
 |---|----------------------|---------|---------------|
-| 1 | Ferramentas na imagem + configuração do worker | Adicionar `postgresql-client` e `gnupg` ao `app/back/Dockerfile` (única imagem de api e worker); compose passa `HANNA_POSTGRES_*` explícitos ao worker (interpolação já existente na raiz) e monta o volume de backup + passphrase (read-only) nos serviços `worker` e `api` | Resolve os riscos 1 e 7 sem mecanismo paralelo; a API também monta o volume porque o endpoint de listagem (REQ-060) varre o diretório |
-| 2 | Cópia do `.env` sem segredos | **D1 — redação por denylist de chaves**: o artefato de configuração é o `.env` com valores de chaves cujo nome casa com `PASSWORD\|SECRET\|TOKEN\|KEY\|PASSPHRASE\|PRIVATE\|CREDENTIAL` substituídos por `<redacted>`; teste dedicado verifica que nenhum segredo conhecido aparece (AC-069) | D2 (allowlist) perderia chaves legítimas não mapeadas; D3 (copiar `.env.example`) deixaria de refletir a configuração real (prejudica QO-002). Denylist + teste dedicado atende RNF-013/AC-069 com cobertura conservadora |
+| 1 | Ferramentas na imagem + configuração do worker | Adicionar `postgresql-client` e `gnupg` ao `app/back/Dockerfile` (única imagem de api e worker); compose passa `HANNA_POSTGRES_*` explícitos ao worker (interpolação já existente na raiz) e monta o volume de backup + passphrase (read-only) nos serviços `worker` e `api`. **Fonte do arquivo de configuração (V-01):** novo env `HANNA_BACKUP_CONFIG_FILE` aponta para o arquivo a copiar; no dev compose, o `.env` da raiz é montado read-only no worker em `/run/hanna/backup-config.env` (o worker é infraestrutura confiável; o segredo não sai do host além do mount e o artefato é redigido+criptografado antes de escrito); em produção o procedimento é documentado no README. **Ausência do arquivo → fail-closed**: a execução fica `FALHOU` + notificação (coerente com a spec §5), nunca silencia. **Valores dev (V-07):** worker em `network_mode: host` alcança o postgres em `127.0.0.1:5433` (porta publicada) — compose fixa `HANNA_POSTGRES_HOST=127.0.0.1` e `HANNA_POSTGRES_PORT=5433` explicitamente | Resolve os riscos 1 e 7 sem mecanismo paralelo; a API também monta o volume porque o endpoint de listagem (REQ-060) varre o diretório |
+| 2 | Cópia do `.env` sem segredos | **D1 — redação por denylist de chaves + padrão de credencial em valor (V-02)**: o artefato de configuração é o arquivo de `HANNA_BACKUP_CONFIG_FILE` com (a) valores de chaves cujo nome casa com `PASSWORD\|SECRET\|TOKEN\|KEY\|PASSPHRASE\|PRIVATE\|CREDENTIAL\|DATABASE_URL\|DSN` e (b) **qualquer valor que case com o padrão de credencial embutida** (`scheme://usuario:segredo@`, ex. `HANNA_DATABASE_URL`) substituídos por `<redacted>`; teste dedicado varre o artefato por valores reais conhecidos **e** pelo padrão `://[^/]*:[^@]*@` (AC-069) | D2 (allowlist) perderia chaves legítimas não mapeadas; D3 (copiar `.env.example`) deixaria de refletir a configuração real (prejudica QO-002). Denylist ampliada + varredura de padrão em valor atende RNF-013/AC-069 |
 | 3 | Formato do artefato | **Dois artefatos por execução**, ambos criptografados e verificados: `hanna-<ts>.dump.gpg` (comportamento vigente) + `hanna-<ts>.config.gpg` (env redigido); retenção passa a casar `hanna-*.gpg` | Mantém a rotina testada (`TestBackupScript`) quase intacta (risco 8), mantém verificação por descriptografia real de cada artefato e retenção simples por padrão de nome |
-| 4 | Persistência de execuções/cópias | **B1 híbrido**: execuções em `activities` (kind `backup_daily`; statuses `EM_ANDAMENTO/CONCLUIDA/FALHOU` já coincidem com a spec §11 — Analysis §3.5) com metadados das cópias em `payload` JSONB (arquivo, tamanho, verificação); cópias listadas por varredura de `HANNA_BACKUP_DIR` (arquivos são a fonte da verdade: nome com timestamp, tamanho via `stat`, verificação registrada na execução que os produziu) | Sem migração nova (menos entidades, spec §10 permite); o estado em disco é sempre verdadeiro; auditoria fica em `audit_logs` como nos demais runners |
-| 5 | Mecanismo de restore + concorrência | **C2 — fila `jobs`** (kind `backup_restore`), enfileirada **somente** pelo endpoint autenticado (RN-026 + guard dedicado espelhando `test_schedule_no_autonomous_creation.py`); o job roda no worker com `pg_restore --clean --if-exists --no-owner` sob `asyncio.Lock` **in-process** compartilhado com o job de backup (scheduler e Poller rodam no mesmo processo do worker — o lock cross-process é desnecessário); timeout via `HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS` (default 300 s) | Evita bloquear a API (risco 5), dá estado `EM_ANDAMENTO` visível, e o lock in-process resolve o risco 6 (backup×restore simultâneos) sem infra extra; enqueue fora do endpoint autenticado é impossível por construção + teste de guard |
-| 6 | Preservação da cópia pré-restore | O job de restore **gera primeiro uma cópia de segurança do banco atual** (reaproveita a rotina de backup, mesmo artefato `dump.gpg`), só então restaura; essa cópia entra na retenção normal | Cumpre a delegação da spec §17 ("cópia mais recente pré-restore permanece disponível") sem conceito novo de retenção; custo de disco limitado pela retenção vigente (REQ-057) |
+| 4 | Persistência de execuções/cópias | **B1 híbrido**: execuções em `activities` (kind `backup_daily`; statuses `EM_ANDAMENTO/CONCLUIDA/FALHOU` já coincidem com a spec §11 — Analysis §3.5) com metadados das cópias em `payload` JSONB (arquivo, tamanho, verificação); cópias listadas por varredura de `HANNA_BACKUP_DIR` (arquivos são a fonte da verdade: nome com timestamp, tamanho via `stat`, verificação registrada na execução que os produziu). **Cópias órfãs (V-06):** geradas fora do app (cron externo legado, spec §2) sem execução registrável são exibidas na listagem com verificação explícita `desconhecida/não verificada` — nunca ocultas silenciosamente | Sem migração nova (menos entidades, spec §10 permite); o estado em disco é sempre verdadeiro; auditoria fica em `audit_logs` como nos demais runners |
+| 5 | Mecanismo de restore + concorrência | **C2 — fila `jobs`** (kind `backup_restore`), enfileirada **somente** pelo endpoint autenticado (RN-026 + guard dedicado espelhando `test_schedule_no_autonomous_creation.py`); o job roda no worker com `pg_restore --clean --if-exists --no-owner` sob `asyncio.Lock` **in-process** compartilhado com o job de backup (scheduler e Poller rodam no mesmo processo do worker — o lock cross-process é desnecessário); timeout via `HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS` (default 300 s). **Sem retry automático (V-03):** `max_attempts=1` — job destrutivo não é reexecutado sem nova ação humana; falha → `FALHOU` + notificação, nova tentativa somente por novo `POST` autenticado. **Flag desligada (V-04):** com `HANNA_BACKUP_ENABLED=false` o handler não é registrado e o endpoint de restore **recusa explicitamente** (não gera job órfão que iteraria até `DEAD`) | Evita bloquear a API (risco 5), dá estado `EM_ANDAMENTO` visível, e o lock in-process resolve o risco 6 (backup×restore simultâneos) sem infra extra; enqueue fora do endpoint autenticado é impossível por construção + teste de guard |
+| 6 | Preservação da cópia pré-restore | O job de restore **gera primeiro uma cópia de segurança do banco atual** (reaproveita a rotina de backup, mesmo artefato `dump.gpg`), só então restaura; essa cópia entra na retenção normal. **Falha do snapshot aborta o restore (fail-closed, V-04):** sem cópia prévia não há restore; registro `FALHOU` + notificação | Cumpre a delegação da spec §17 ("cópia mais recente pré-restore permanece disponível") sem conceito novo de retenção; custo de disco limitado pela retenção vigente (REQ-057) |
 | 7 | Local de exibição (QO-003) | **E1 — página dedicada** `/backup` (+ item em `SHELL_NAV_ITEMS`): último resultado, lista das cópias recentes e ação de restauração com dialog de confirmação | Recomendado pela análise (menor escopo coerente com REQ-059 + REQ-060 sem sobreposição com o dashboard); sem alteração no mural |
 | 8 | Opt-in do job | `HANNA_BACKUP_ENABLED` default `false` (precedente `schedules_enabled`); quando desligado, o job não é registrado e a página mostra "backup desabilitado" | Comportamento operacional conservador; AC-068 validado com a flag ligada (dev/prod) |
 | 9 | Notificação | Kind novo `backup`; mensagem de falha resumida, truncada `[:500]` (padrão `ScheduleRunRunner._fail`), apenas metadados (motivo curto, sem paths sensíveis além do necessário, sem conteúdo) | Reusa contrato vigente de notificação in-app; AC-070 |
@@ -93,6 +93,11 @@ decisão 4).
 
 Limites: restore suportado para banco de pequeno porte (RNF-014); não há
 replicação off-site nem restauração automática (fora do escopo da spec).
+Limites conhecidos do modelo C2 (V-08): (a) os handlers do poller rodam
+sequencialmente — um restore de até 300 s bloqueia os demais kinds de job
+nesse período; (b) o `asyncio.Lock` é por processo — a exclusão mútua
+backup×restore vale enquanto houver **um único worker** (o compose tem um;
+não há plano de escala horizontal, coerente com RNF-014).
 
 ## 4. Componentes Envolvidos
 
@@ -115,15 +120,15 @@ replicação off-site nem restauração automática (fora do escopo da spec).
 - `app/back/tests/unit/test_backup_config_redaction.py` — redação do `.env`;
 - `app/back/tests/integration/test_backup_flow.py` — job real (gpg real, pg_dump stub), atividade/notificação/retenção;
 - `app/back/tests/integration/test_restore_no_autonomous_creation.py` — guard RN-026;
-- `app/back/tests/e2e/backup/backup.spec.ts` — página, confirmação e resultado;
+- `app/front/tests/e2e/backup/backup.spec.ts` — página, confirmação e resultado (V-05: padrão Playwright do front);
 - `app/front/src/features/backup/backup.api.ts`, `backup-view.tsx` (ou página equivalente);
 - `app/front/src/app/(shell)/backup/page.tsx`.
 
 ### 5.2 Alterados
 
-- `app/back/scripts/backup.sh` — etapa 2b: copiar `.env` (ou o arquivo configurado via `HANNA_BACKUP_CONFIG_FILE`, default raiz do compose) com redação denylist → `hanna-<ts>.config.gpg`; verificação (descriptografia) do novo artefato; retenção passa a `-name 'hanna-*.gpg'`;
+- `app/back/scripts/backup.sh` — etapa 2b: copiar o arquivo de `HANNA_BACKUP_CONFIG_FILE` com redação (denylist de chaves + padrão de credencial em valor — decisão 2/V-02) → `hanna-<ts>.config.gpg`; ausência do arquivo → fail-closed; verificação (descriptografia) do novo artefato; retenção passa a `-name 'hanna-*.gpg'`;
 - `app/back/Dockerfile` — instalar `postgresql-client` e `gnupg`;
-- `docker-compose.yml` — serviço `worker`: `HANNA_POSTGRES_*` explícitos, `HANNA_BACKUP_ENABLED/DIR/PASSPHRASE_FILE/INTERVAL_SECONDS/RETENTION_DAYS`, volumes `hanna_backups` (rw) e passphrase (ro); serviço `api`: `HANNA_BACKUP_DIR`, volume ro, `HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS`; volume nomeado `hanna_backups`;
+- `docker-compose.yml` — serviço `worker`: `HANNA_POSTGRES_*` explícitos (dev: host `127.0.0.1`, porta `5433` — V-07), `HANNA_BACKUP_ENABLED/DIR/PASSPHRASE_FILE/CONFIG_FILE/INTERVAL_SECONDS/RETENTION_DAYS`, volumes `hanna_backups` (rw), passphrase (ro) e `.env` da raiz montado read-only em `/run/hanna/backup-config.env` (V-01); serviço `api`: `HANNA_BACKUP_DIR`, volume ro, `HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS`; volume nomeado `hanna_backups`;
 - `app/back/src/hanna/config/settings.py` — campos novos (padrão `digest_interval_seconds`; `backup_enabled` padrão `false`, precedente `schedules_enabled`);
 - `app/back/src/hanna/worker/scheduler.py` — job `backup_daily` (intervalo, flags dos sweeps: `max_instances=1`, `coalesce=True`, `misfire_grace_time=None`);
 - `app/back/src/hanna/worker/__main__.py` — compor `BackupRunner`/`RestoreRunner`, handler `backup_restore` na fila `jobs` (só registrado com `backup_enabled`), passar lock compartilhado;
@@ -143,7 +148,8 @@ replicação off-site nem restauração automática (fora do escopo da spec).
 | AC-071 | `test_restore_no_autonomous_creation.py` (kind `backup_restore` só sai do endpoint autenticado); `test_backup_flow.py` (restore com stubs: snapshot pré-restore criado, `pg_restore` chamado com args corretos, resultado registrado); `backup.spec.ts` (dialog de confirmação obrigatório) | integração + e2e |
 | AC-072 | Extensão de `TestBackupScript` (retenção casa `hanna-*.gpg`; `0` não apaga) | unitário (regressão vigente) |
 | AC-073 | `test_session_required.py` com `/api/v1/backups` e `/api/v1/backups/restore` | integração (regressão vigente) |
-| AC-074 | Teste de integração do `GET /backups` (lista + último resultado) + `backup.spec.ts` (página exibe estado) | integração + e2e |
+| AC-074 | Teste de integração do `GET /backups` (lista + último resultado; **cópia órfã exibida com verificação `desconhecida`** — V-06) + `backup.spec.ts` (página exibe estado) | integração + e2e |
+| V-04 (cenários) | `test_backup_runner.py`: backup desabilitado (job não registrado; endpoint de restore recusa explicitamente — sem job órfão); restore com cópia inexistente/corrompida (validação no endpoint + descriptografia falha → `FALHOU` + notificação); timeout do restore → `FALHOU` + notificação; **falha do snapshot pré-restore → restore abortado (fail-closed)** + `FALHOU`; `max_attempts=1` do kind `backup_restore` (sem retry automático — V-03) | unitário + integração |
 | — | Guard de regressão geral: suíte completa pytest (baseline 422 + novos), ruff, mypy; front lint/tsc/build; Playwright | suíte |
 
 Validação ao vivo (pós-implementação): job real no worker com gpg/pg_dump
@@ -162,7 +168,23 @@ logs/auditoria por ausência de segredos.
 
 Dependências: 1→2 (ferramentas para testes de round-trip), 2→3 (artefatos), 3→5 (rotina reusada no snapshot pré-restore), 4/5→6 (contratos antes da UI), 7 ao final.
 
-## 8. Decisões Pendentes
+## 8. Resalvas da validação independente incorporadas (plan-validation V-01..V-08)
+
+| Ressalva | Severidade | Tratamento no plano (revisão de 2026-12-10) |
+|----------|-----------|---------------------------------------------|
+| V-01 — origem do `.env` não especificada | ALTA (bloqueante) | Decisão 1: `HANNA_BACKUP_CONFIG_FILE` + mount read-only do `.env` da raiz no worker (dev); produção documentada no README; ausência → fail-closed (`FALHOU` + notificação) |
+| V-02 — denylist não cobre credencial em valor | ALTA (bloqueante) | Decisão 2: denylist ampliada (`DATABASE_URL\|DSN`) + redação de qualquer valor com padrão `scheme://usuario:segredo@`; teste dedicado varre valores reais e o padrão em valor |
+| V-03 — retry automático de job destrutivo | MÉDIA | Decisão 5: `max_attempts=1` para `backup_restore`; nova tentativa só por nova ação humana; teste previsto em §6 |
+| V-04 — cenários de teste ausentes + flag desligada | MÉDIA | §6: linha de cenários (backup desabilitado, cópia inexistente/corrompida, timeout, falha do snapshot com abort fail-closed); decisão 5: endpoint recusa explicitamente com handler não registrado |
+| V-05 — caminho do e2e errado | BAIXA | §5.1 corrigido para `app/front/tests/e2e/backup/backup.spec.ts` |
+| V-06 — cópias órfãs na listagem | BAIXA | Decisão 4: exibidas com verificação `desconhecida/não verificada`, nunca ocultas; teste em `GET /backups` |
+| V-07 — valores `HANNA_POSTGRES_*` por topologia | INFO | Decisão 1/compose: dev fixa host `127.0.0.1`, porta `5433` explicitamente |
+| V-08 — limites do lock in-process e da fila sequencial | INFO | §3 (limites conhecidos): restore bloqueia demais kinds até o timeout; exclusão mútua válida com worker único (situação atual, sem plano de escala) |
+
+Nenhuma ressalva mudou o escopo funcional aprovado; V-01/V-02 foram resolvidas
+com ajustes localizados nas decisões 1-2 (recomendação do validador atendida).
+
+## 9. Decisões Pendentes
 
 > Nenhuma questão funcional em aberto. Itens de operação registrados:
 
@@ -171,8 +193,9 @@ Dependências: 1→2 (ferramentas para testes de round-trip), 2→3 (artefatos),
 | Criar o arquivo de passphrase no host (`chmod 600`) e habilitar `HANNA_BACKUP_ENABLED=true` nos ambientes-alvo | Operação (Tiago Ventura) | registrada — pré-condição de AC-068 em produção |
 | Procedimento manual de restauração do `.env` (QO-002) documentado no README | Implementação (passo 1) | no plano |
 
-## 9. Histórico
+## 10. Histórico
 
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-10 | Plano inicial derivado da specification e analysis aprovadas; questões 1–10 da Analysis §7 resolvidas (seção 0) | Agente SDD (plan) |
+| 2026-12-10 | Revisão direcionada pós-validação independente: resalvas V-01..V-08 incorporadas (seção 8); decisões 1, 2, 4, 5 e 6 ajustadas; §5/§6 corrigidos (caminho e2e, cenários de teste) | Agente SDD (plan) |

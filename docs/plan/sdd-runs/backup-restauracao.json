@@ -5,7 +5,7 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:37Z",
+  "updatedAt": "2026-12-10T20:28:39Z",
   "artifacts": {
     "specification": "docs/domains/hanna/backup-restauracao/specification.md",
     "analysis": "docs/domains/hanna/backup-restauracao/analysis.md",
@@ -29,14 +29,19 @@
       "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-10T20:28:37Z",
+      "status": "approved",
+      "updatedAt": "2026-12-10T20:28:38Z",
       "evidence": [
-        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovação confirmada na conversa em 2026-12-10; docs/domains/hanna/backup-restauracao/implementation-plan.md (decisões 1-10 da Analysis §7 resolvidas na seção 0)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T20:28:39Z",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "implementation": {
       "status": "not_started"
@@ -133,6 +138,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:38Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovação confirmada na conversa em 2026-12-10; docs/domains/hanna/backup-restauracao/implementation-plan.md (decisões 1-10 da Analysis §7 resolvidas na seção 0)"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:39Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
