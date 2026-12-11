@@ -18,6 +18,20 @@ dependencies = [
     "httpx>=0.27",
     # Avaliação de expressões cron dos agendamentos (plano §2.1 — MIT).
     "croniter>=2.0",
+    # Integrações MCP (integracoes-mcp — decisão 4 do plano; avaliação de
+    # vulnerabilidade e licença em docs/domains/hanna/integracoes-mcp/
+    # dependency-assessment.md, 2026-12-11 — ambas APROVADO COM RESSALVAS).
+    # Piso >=2.3: CVEs das linhas 2.0/2.1 corrigidos em 2.2.0; 2.3.0 é a
+    # latest com OSV limpo. mcp-types/opentelemetry-api entram
+    # transitivamente (pin exato imposto pelo próprio SDK — não declarar).
+    "mcp>=2.3,<3",
+    # Cliente HTTP obrigatório da v2 do SDK (V-01: httpx2, não httpx).
+    # Piso >=2.12: CVEs corrigidos até 2.12.0 (VULN-002).
+    "httpx2>=2.12,<3",
+    # Fernet para credenciais de conectores MCP em repouso (REQ-068).
+    # Piso >=51: versões 44–50 têm CVEs de 2026 (VULN-004); Fernet não
+    # toca os caminhos afetados, mas elevar o piso é de custo zero.
+    "cryptography>=51",
 ]
 
 [project.optional-dependencies]

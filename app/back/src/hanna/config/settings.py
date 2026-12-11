@@ -358,6 +358,26 @@ class Settings(BaseSettings):
         ),
     )
 
+    # Integrações MCP (integracoes-mcp — servidor read-only + conectores).
+    # SDD: REQ-061..070, RNF-015/016, RN-027..029
+    mcp_server_enabled: bool = Field(
+        default=False,
+        description=(
+            "Habilita o servidor MCP da HANNA (opt-in; camada de deployment — "
+            "a segunda camada é o toggle no app, REQ-064; só responde com "
+            "ambas ligadas). Precedente backup_enabled/schedules_enabled."
+        ),
+    )
+    mcp_credential_key: str | None = Field(
+        default=None,
+        description=(
+            "Chave Fernet (32 bytes base64, ``openssl rand -base64 32``) para "
+            "as credenciais de servidores MCP externos (REQ-068). Chave fora "
+            "do banco; ausente ao salvar/atualizar credencial → fail-closed. "
+            "Geração e redação no backup documentadas no README."
+        ),
+    )
+
     log_level: str = Field(default="INFO")
 
 
