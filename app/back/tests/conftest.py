@@ -1,9 +1,11 @@
 """Fixtures compartilhadas (testcontainers pgvector + migrations Alembic)."""
 
+import asyncio
 import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -78,11 +80,45 @@ def settings(migrated_dsn: str) -> Settings:
     )
 
 
+@asynccontextmanager
+async def lifespan_app(application: FastAPI) -> AsyncIterator[FastAPI]:
+    """Executa o lifespan da aplicação numa tarefa dedicada.
+
+    O session manager do servidor MCP (``session_manager.run()``, V-03)
+    mantém um cancel scope anyio, que exige a MESMA tarefa na entrada e na
+    saída — o pytest-asyncio step-a o gerador assíncrono da fixture em
+    tarefas diferentes entre setup e teardown (reproduzido em
+    2026-12-11, run integracoes-mcp). A tarefa dedicada garante a
+    afinidade do cancel scope.
+    """
+    started = asyncio.Event()
+    shutdown = asyncio.Event()
+
+    async def _run_lifespan() -> None:
+        async with application.router.lifespan_context(application):
+            started.set()
+            await shutdown.wait()
+
+    lifespan_task = asyncio.create_task(_run_lifespan())
+    started_wait = asyncio.ensure_future(started.wait())
+    await asyncio.wait(
+        {started_wait, lifespan_task}, return_when=asyncio.FIRST_COMPLETED
+    )
+    if not started.is_set():
+        # Boot falhou: propaga a exceção do lifespan (antes do yield).
+        started_wait.cancel()
+        await lifespan_task
+    try:
+        yield application
+    finally:
+        shutdown.set()
+        await lifespan_task
+
+
 @pytest_asyncio.fixture
 async def app(settings: Settings) -> AsyncIterator[FastAPI]:
     """Aplicação FastAPI com lifespan executado (pool + bootstrap)."""
-    application = create_app(settings)
-    async with application.router.lifespan_context(application):
+    async with lifespan_app(create_app(settings)) as application:
         yield application
 
 

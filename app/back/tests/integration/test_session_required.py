@@ -28,6 +28,9 @@ PROTECTED_PATHS = [
     # SDD: REQ-060, RNF-013, AC-073
     # (estado do backup e restore exigem sessão autenticada)
     "/api/v1/backups",
+    # SDD: REQ-062, REQ-064, AC-076, AC-077 (admin MCP exige sessão;
+    # V-04 — o mount /mcp fica fora desta lista: bearer próprio)
+    "/api/v1/mcp",
 ]
 
 

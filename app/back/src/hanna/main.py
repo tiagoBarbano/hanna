@@ -11,6 +11,10 @@ from datetime import timedelta
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from mcp.server.streamable_http_manager import (
+    StreamableHTTPASGIApp,
+    StreamableHTTPSessionManager,
+)
 
 from hanna import __version__
 from hanna.config.settings import Settings, get_settings
@@ -55,6 +59,18 @@ from hanna.features.external_sites.router import router as external_sites_router
 from hanna.features.external_sites.service import ExternalSiteService
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
+from hanna.features.mcp.repository import (
+    McpServerConfigRepository,
+    McpTokenRepository,
+)
+from hanna.features.mcp.router import router as mcp_router
+from hanna.features.mcp.server import (
+    McpMountRoute,
+    McpServices,
+    build_mcp_server,
+)
+from hanna.features.mcp.server_auth import McpBearerAuthMiddleware
+from hanna.features.mcp.service import McpServerAdminService, McpTokenService
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.router import router as memories_router
 from hanna.features.memory.service import MemoryService
@@ -100,12 +116,18 @@ logger = get_logger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Inicializa o pool de banco e faz o bootstrap do usuário single-user."""
+    """Inicializa o pool de banco e faz o bootstrap do usuário single-user.
+
+    O ``session_manager`` do servidor MCP (V-03) precisa viver no lifespan:
+    ``run()`` abre o task group que processa as sessões Streamable HTTP.
+    """
     pool: DatabasePool = app.state.db_pool
     await pool.init()
     await _bootstrap_single_user(app)
+    session_manager: StreamableHTTPSessionManager = app.state.mcp_session_manager
     try:
-        yield
+        async with session_manager.run():
+            yield
     finally:
         inference_client: InferenceClient | None = getattr(
             app.state, "inference_client", None
@@ -297,6 +319,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conversation_service,
         poll_interval_seconds=settings.chat_sse_poll_interval_seconds,
     )
+
+    # Servidor MCP da HANNA (passo 3 — REQ-061..064; decisões 1/4/5).
+    # O servidor é sempre construído e montado em /mcp; quem responde é a
+    # guarda fail-closed (env ∧ toggle no app ∧ token bearer ativo).
+    # SDD: REQ-061, REQ-062, REQ-063, REQ-064, AC-075, AC-076, AC-077, AC-078
+    mcp_token_service = McpTokenService(
+        pool, McpTokenRepository(pool), audit_repository
+    )
+    mcp_config_repository = McpServerConfigRepository(pool)
+    mcp_admin_service = McpServerAdminService(
+        pool, mcp_config_repository, audit_repository
+    )
+    mcp_server = build_mcp_server(
+        McpServices(
+            memory=memory_service,
+            conversations=conversation_service,
+            schedules=schedule_service,
+            tasks=task_service,
+        ),
+        audit=audit_repository,
+        allowed_hosts=settings.mcp_allowed_hosts,
+    )
     # Cliente de inferência local: a construção valida loopback (RN-009) e
     # falha no boot se a configuração apontar para fora da rede local.
     inference_client = InferenceClient(
@@ -350,6 +394,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.conversation_service = conversation_service
     app.state.chat_service = chat_service
     app.state.inference_client = inference_client
+    app.state.mcp_token_service = mcp_token_service
+    app.state.mcp_admin_service = mcp_admin_service
+    app.state.mcp_server_config = mcp_config_repository
+    app.state.mcp_session_manager = mcp_server.session_manager
 
     # Ordem de empilhamento (o último adicionado fica mais externo):
     # request_id → CORS → autenticação. O CORS fica FORA do Auth: o
@@ -370,6 +418,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Content-Type"],
     )
     app.add_middleware(RequestIdMiddleware)
+
+    # Montagem do servidor MCP em /mcp: rota ASGI dedicada (o ``Mount`` do
+    # Starlette devolveria 307 para /mcp — ver McpMountRoute); o ASGI app do
+    # SDK é envolvido pelo bearer fail-closed (decisão 5) e ``/mcp`` é
+    # dispensado de cookie no AuthMiddleware (PUBLIC_PATHS).
+    # SDD: REQ-061, REQ-062, REQ-064, AC-075, AC-077
+    app.router.routes.append(
+        McpMountRoute(
+            McpBearerAuthMiddleware(
+                StreamableHTTPASGIApp(mcp_server.session_manager),
+                token_service=mcp_token_service,
+                config_repository=mcp_config_repository,
+                users=users,
+                audit=audit_repository,
+                server_enabled=settings.mcp_server_enabled,
+            )
+        )
+    )
 
     @app.exception_handler(DomainError)
     async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
@@ -393,6 +459,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(schedules_router, prefix="/api/v1")
     app.include_router(external_sites_router, prefix="/api/v1")
     app.include_router(backup_router, prefix="/api/v1")
+    app.include_router(mcp_router, prefix="/api/v1")
 
     @app.get(
         "/api/v1/health",

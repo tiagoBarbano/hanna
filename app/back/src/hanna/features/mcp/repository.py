@@ -1,11 +1,15 @@
-"""Repositório de tokens do servidor MCP (asyncpg).
+"""Repositório de tokens e configuração do servidor MCP (asyncpg).
 
 Cobre a tabela ``mcp_tokens`` (V014): somente o hash SHA-256 do token é
 persistido (``token_hash`` UNIQUE); o token cru nunca é armazenado
 (REQ-062, RNF-015). A revogação (``revoked_at``) é feita pelo dono e
 torna o token inutilizável na validação (AC-076).
 
-# SDD: REQ-062, RNF-015, AC-076
+``McpServerConfigRepository`` cobre ``mcp_server_config`` (linha única):
+o toggle do dono que, combinado com o env de deployment, decide se o
+servidor responde (REQ-064).
+
+# SDD: REQ-062, RNF-015, AC-076, REQ-064
 """
 
 from datetime import datetime
@@ -79,6 +83,34 @@ class McpTokenRepository:
             token_id,
         )
         return int(result.split()[-1]) > 0
+
+
+class McpServerConfigRepository:
+    """Persistência do toggle do servidor MCP da HANNA no app (REQ-064).
+
+    Tabela ``mcp_server_config`` de linha única (``id = 1``); a V014 já
+    semeia ``enabled = FALSE`` (opt-in). A leitura é feita a cada requisição
+    do mount MCP para que desligar tenha efeito imediato (sem cache).
+    """
+
+    def __init__(self, pool: DatabasePool) -> None:
+        self._pool = pool
+
+    async def get_enabled(self) -> bool:
+        """Estado atual do toggle; ausente no banco → ``False`` (fail-closed)."""
+        async with self._pool.connection() as conn:
+            row = await conn.fetchval(
+                "SELECT enabled FROM mcp_server_config WHERE id = 1"
+            )
+        return bool(row)
+
+    async def set_enabled(self, conn: asyncpg.Connection, enabled: bool) -> None:
+        """Atualiza a linha única (``conn`` permite a transação do chamador)."""
+        await conn.execute(
+            "INSERT INTO mcp_server_config (id, enabled) VALUES (1, $1) "
+            "ON CONFLICT (id) DO UPDATE SET enabled = $1",
+            enabled,
+        )
 
 
 def _row_to_token(row: asyncpg.Record | None) -> McpToken | None:

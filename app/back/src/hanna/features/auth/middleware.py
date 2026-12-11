@@ -1,7 +1,13 @@
 """Middleware de autenticação: exige sessão válida em todas as rotas.
 
-Rotas públicas: ``/api/v1/health``, ``/api/v1/auth/login`` e a documentação
-OpenAPI. Qualquer outra rota exige cookie de sessão válido (RNF-001, AC-017).
+Rotas públicas: ``/api/v1/health``, ``/api/v1/auth/login``, a documentação
+OpenAPI e ``/mcp``. Qualquer outra rota exige cookie de sessão válido
+(RNF-001, AC-017).
+
+``/mcp`` entra aqui **apenas como dispensação de cookie** (decisão 5 do
+plano MCP): a autenticação real do mount é o bearer fail-closed de
+``hanna.features.mcp.server_auth.McpBearerAuthMiddleware``, coberto pelo
+guard dedicado ``tests/integration/test_mcp_guard.py``.
 """
 
 from typing import Literal
@@ -17,6 +23,7 @@ PublicPath = Literal[
     "/docs",
     "/docs/oauth2-redirect",
     "/redoc",
+    "/mcp",
 ]
 
 PUBLIC_PATHS: frozenset[str] = frozenset(
@@ -27,6 +34,9 @@ PUBLIC_PATHS: frozenset[str] = frozenset(
         "/docs",
         "/docs/oauth2-redirect",
         "/redoc",
+        # Dispensação de cookie apenas — bearer fail-closed no mount
+        # (McpBearerAuthMiddleware; guard em test_mcp_guard.py).
+        "/mcp",
     }
 )
 
@@ -55,7 +65,10 @@ class AuthMiddleware:
             return
 
         path: str = scope["path"]
-        if path in PUBLIC_PATHS:
+        if path in PUBLIC_PATHS or path.startswith("/mcp/"):
+            # Subcaminhos de /mcp também são dispensados de cookie — a
+            # autenticação real do mount é o bearer fail-closed
+            # (McpBearerAuthMiddleware; guard em test_mcp_guard.py).
             await self._app(scope, receive, send)
             return
 

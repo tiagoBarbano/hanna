@@ -4,7 +4,10 @@
 guarda apenas o hash SHA-256 (``token_hash``), nunca o token cru — o segredo
 é exibido uma única vez na criação (REQ-062, RNF-015).
 
-# SDD: REQ-062, RNF-015
+``McpServerConfigState`` representa o toggle do servidor MCP no app (linha
+única de ``mcp_server_config``; combinado com o env de deployment — REQ-064).
+
+# SDD: REQ-062, RNF-015, REQ-064
 """
 
 from dataclasses import dataclass
@@ -29,3 +32,15 @@ class McpToken:
     token_hash: str
     created_at: datetime
     revoked_at: datetime | None
+
+
+@dataclass(frozen=True)
+class McpServerConfigState:
+    """Estado do toggle do servidor MCP da HANNA no app (REQ-064).
+
+    Linha única da tabela ``mcp_server_config`` (V014). O servidor só
+    responde com **ambas** as camadas ligadas: este toggle e o env
+    ``HANNA_MCP_SERVER_ENABLED`` (camada de deployment — decisão 1 do plano).
+    """
+
+    enabled: bool

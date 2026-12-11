@@ -1,6 +1,6 @@
-"""Serviço de tokens do servidor MCP (geração/validação/revogação).
+"""Serviços da feature MCP: tokens e configuração do servidor.
 
-Regras do domínio (REQ-062):
+``McpTokenService`` — regras de tokens bearer do servidor MCP (REQ-062):
 - geração com segredo ``secrets.token_urlsafe(32)``, exibido **uma única
   vez** na criação; o banco guarda apenas o hash SHA-256;
 - validação em tempo constante (hash primeiro; confirmação final com
@@ -8,7 +8,12 @@ Regras do domínio (REQ-062):
 - revogação pelo dono (idempotente) e auditoria de criação/revogação —
   **sem** token nem hash nos payloads/logs (REQ-063, RNF-015).
 
-# SDD: REQ-062, REQ-063, RNF-015, AC-076, AC-077
+``McpServerAdminService`` — toggle do servidor no app (REQ-064): linha
+única de ``mcp_server_config``, auditada como ``mcp_server_config_updated``
+(sem segredos); o servidor só responde com este toggle **e** o env
+``HANNA_MCP_SERVER_ENABLED`` ligados (decisão 1 do plano).
+
+# SDD: REQ-062, REQ-063, REQ-064, RNF-015, AC-076, AC-077, AC-078
 """
 
 import hashlib
@@ -19,8 +24,8 @@ from datetime import datetime
 from uuid import UUID
 
 from hanna.features.activities.repository import AuditLogRepository
-from hanna.features.mcp.models import McpToken
-from hanna.features.mcp.repository import McpTokenRepository
+from hanna.features.mcp.models import McpServerConfigState, McpToken
+from hanna.features.mcp.repository import McpServerConfigRepository, McpTokenRepository
 from hanna.shared.db import DatabasePool
 from hanna.shared.logging import get_logger
 
@@ -143,3 +148,43 @@ class McpTokenService:
                 )
         logger.info("mcp_token_revoked", token_id=str(token_id), revoked=revoked)
         return revoked
+
+
+class McpServerAdminService:
+    """Toggle do servidor MCP da HANNA no app (REQ-064).
+
+    O toggle é a camada de app; a camada de deployment é o env
+    ``HANNA_MCP_SERVER_ENABLED``. O mount MCP só responde com ambas
+    ligadas (decisão 1 do plano); toda alteração é auditada
+    (``mcp_server_config_updated`` — sem segredos no payload).
+    """
+
+    def __init__(
+        self,
+        pool: DatabasePool,
+        config: McpServerConfigRepository,
+        audit: AuditLogRepository,
+    ) -> None:
+        self._pool = pool
+        self._config = config
+        self._audit = audit
+
+    async def get_state(self) -> McpServerConfigState:
+        """Estado atual do toggle no app."""
+        return McpServerConfigState(enabled=await self._config.get_enabled())
+
+    async def set_enabled(
+        self, enabled: bool, *, actor: str = "user"
+    ) -> McpServerConfigState:
+        """Liga/desliga o servidor no app (toggle do dono) e audita."""
+        async with self._pool.transaction() as conn:
+            await self._config.set_enabled(conn, enabled)
+            await self._audit.record(
+                actor=actor,
+                action="mcp_server_config_updated",
+                target="1",
+                payload={"enabled": enabled},
+                conn=conn,
+            )
+        logger.info("mcp_server_config_updated", enabled=enabled)
+        return McpServerConfigState(enabled=enabled)

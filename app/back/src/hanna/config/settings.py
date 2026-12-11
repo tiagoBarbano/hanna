@@ -377,6 +377,16 @@ class Settings(BaseSettings):
             "Geração e redação no backup documentadas no README."
         ),
     )
+    mcp_allowed_hosts: str = Field(
+        default="",
+        description=(
+            "Hosts adicionais aceitos no header Host do servidor MCP "
+            "(separados por vírgula; ``:***`` aceita qualquer porta), além dos "
+            "loopbacks sempre permitidos. Proteção contra DNS rebinding do "
+            "SDK (421 fora do allowlist); usado no cenário LAN documentado no "
+            "README (ex.: ``192.168.1.50:8001``). Vazio = somente loopback."
+        ),
+    )
 
     log_level: str = Field(default="INFO")
 
