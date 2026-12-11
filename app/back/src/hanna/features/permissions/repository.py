@@ -40,6 +40,23 @@ class ToolPermission:
 
 
 @dataclass(frozen=True)
+class McpToolInfo:
+    """Ferramenta importada de servidor MCP externo com a sua origem.
+
+    Attributes:
+        tool: A ferramenta na allowlist (``tools``).
+        external_name: Nome ofertado pelo servidor externo
+            (``tools.external_name`` — extensão V014).
+        mcp_server_id: Servidor MCP de origem (``None`` para ferramentas
+            locais pré-MCP).
+    """
+
+    tool: Tool
+    external_name: str | None
+    mcp_server_id: UUID | None
+
+
+@dataclass(frozen=True)
 class ToolExecution:
     """Registro de utilização de ferramenta (RN-008; INC-01)."""
 
@@ -166,6 +183,56 @@ class ToolRepository:
         return [
             (tool, row["external_name"]) for tool, row in zip(tools, rows, strict=True)
         ]
+
+    async def find_mcp_tool(self, name: str) -> McpToolInfo | None:
+        """Busca ferramenta por nome com a origem MCP (V014).
+
+        Usada pelo runner ``external_tool_call`` para revalidar
+        allowlist/grant/habilitação no instante da execução (V-06) e
+        descobrir o ``external_name``/servidor de origem da chamada.
+
+        Returns:
+            :class:`McpToolInfo` quando existe; ``None`` caso contrário.
+        """
+        async with self._pool.connection() as conn:
+            row = await conn.fetchrow(
+                f"SELECT {_TOOL_COLUMNS}, external_name, mcp_server_id "
+                "FROM tools WHERE name = $1",
+                name,
+            )
+        tool = _row_to_tool(row)
+        if row is None or tool is None:
+            return None
+        return McpToolInfo(
+            tool=tool,
+            external_name=row["external_name"],
+            mcp_server_id=row["mcp_server_id"],
+        )
+
+    async def list_external_tools(self) -> list[McpToolInfo]:
+        """Ferramentas importadas de servidores MCP externos habilitadas.
+
+        Usada pelo prompt do detector de propostas (nome/descrição das
+        ferramentas externas disponíveis — decisão 6 do plano).
+        """
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                f"SELECT {_TOOL_COLUMNS}, external_name, mcp_server_id FROM tools "
+                "WHERE mcp_server_id IS NOT NULL AND enabled ORDER BY name"
+            )
+        result: list[McpToolInfo] = []
+        for row in rows:
+            tool = _row_to_tool(row)
+            if tool is None:  # pragma: no cover — SELECT sempre mapeia
+                continue
+            result.append(
+                McpToolInfo(
+                    tool=tool,
+                    external_name=row["external_name"],
+                    mcp_server_id=row["mcp_server_id"],
+                )
+            )
+        return result
 
 
 class ToolPermissionRepository:

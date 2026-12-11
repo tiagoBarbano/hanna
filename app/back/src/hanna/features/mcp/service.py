@@ -29,6 +29,7 @@ import hmac
 import secrets
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 import asyncpg
@@ -36,8 +37,11 @@ import httpx2
 
 from hanna.features.activities.repository import AuditLogRepository
 from hanna.features.mcp.connector import (
+    DEFAULT_TIMEOUT_SECONDS,
+    ConnectorCallResult,
     DiscoveredTool,
     McpConnectorError,
+    call_connector_tool,
     discover_tools,
     validate_connector_url,
 )
@@ -523,6 +527,38 @@ class McpConnectorService:
             bearer = self._vault.decrypt(server.credential_encrypted)
         return ConnectorConnection(
             url=server.url, bearer=bearer, server_name=server.name
+        )
+
+    async def call_tool(
+        self,
+        connection: ConnectorConnection,
+        tool_name: str,
+        arguments: dict[str, Any] | None,
+        *,
+        timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    ) -> ConnectorCallResult:
+        """Chama uma ferramenta externa na conexão resolvida (passo 5).
+
+        O bearer existe apenas in-memory (``connection.bearer``) e é
+        informado a ``redact`` como segredo conhecido — defesa em
+        profundidade contra vazamento em texto livre (RNF-015/AC-081).
+        ``self._transport`` é o seam de testes (mock in-process);
+        produção usa ``None`` (rede real).
+
+        Raises:
+            McpConnectorError: falha de conexão/handshake/timeout
+                (erro remoto de ferramenta vira ``ok=False``, não
+                exceção — ver :func:`call_connector_tool`).
+        """
+        known_secrets = (connection.bearer,) if connection.bearer else ()
+        return await call_connector_tool(
+            connection.url,
+            tool_name,
+            arguments,
+            bearer=connection.bearer,
+            timeout_seconds=timeout_seconds,
+            transport=self._transport,
+            secrets_to_hide=known_secrets,
         )
 
     async def server_tools(self, server_id: UUID) -> list[ServerToolView]:

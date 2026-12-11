@@ -17,6 +17,7 @@ SDD: AC-008, AC-015 (base), RN-003, RN-004, REQ-002, REQ-007, REQ-011,
 REQ-017, AC-027 (agendamentos-tarefas)
 SDD: REQ-040, REQ-042, AC-056 (chat-que-age: handler de detecção e
 varredura de propostas)
+SDD: REQ-067 (integracoes-mcp: handler ``external_tool_call``)
 """
 
 import asyncpg
@@ -30,6 +31,7 @@ from hanna.features.chat.proposals import CHAT_PROPOSAL_DETECT_JOB
 from hanna.features.conversations.service import ASSISTANT_TURN_JOB_KIND
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
+from hanna.features.mcp.runner import EXTERNAL_TOOL_CALL_JOB
 from hanna.features.schedules.service import SCHEDULE_RUN_JOB
 from hanna.features.tasks.service import TASK_CREATE_JOB
 from hanna.shared.db import DatabasePool
@@ -74,6 +76,8 @@ class TestWorkerComposition:
             CHAT_PROPOSAL_DETECT_JOB,
             # consulta-web-agente — job ``chat_consult`` (REQ-047).
             CHAT_CONSULT_JOB,
+            # integracoes-mcp — job ``external_tool_call`` (REQ-067).
+            EXTERNAL_TOOL_CALL_JOB,
         }
 
     # SDD: REQ-042, AC-056 (chat-que-age — varredura de propostas)

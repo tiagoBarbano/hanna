@@ -57,10 +57,19 @@ from hanna.features.external_sites.repository import (
 from hanna.features.external_sites.service import ExternalSiteService
 from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
+from hanna.features.mcp.repository import McpServerRepository
+from hanna.features.mcp.runner import EXTERNAL_TOOL_CALL_JOB, ExternalToolRunner
+from hanna.features.mcp.service import McpConnectorService
+from hanna.features.mcp.vault import McpVault
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.service import MemoryService
 from hanna.features.notifications.repository import NotificationRepository
 from hanna.features.notifications.service import NotificationService
+from hanna.features.permissions.repository import (
+    ToolPermissionRepository,
+    ToolRepository,
+)
+from hanna.features.permissions.service import PermissionGuard
 from hanna.features.schedules.repository import (
     ScheduleRepository,
     ScheduleRunRepository,
@@ -143,6 +152,9 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
       REQ-012, AC-013);
     - ``chat_proposal_detect`` — detecção de propostas de ação após o
       turno (SDD: REQ-040, RN-023; chat-que-age).
+    - ``external_tool_call`` — chamada de ferramenta MCP externa após
+      classificação ``PermissionGuard``/aprovação (SDD: REQ-067,
+      RN-027; integracoes-mcp — decisão 6).
     """
     activity_service = ActivityService(ActivityRepository(pool))
     audit_repository = AuditLogRepository(pool)
@@ -263,6 +275,42 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         audit_repository,
         ttl=CHAT_PROPOSAL_TTL,
     )
+
+    # Ferramentas externas no chat (integracoes-mcp — decisão 6): a
+    # guarda de permissões é o ponto único de classificação (RN-027 —
+    # mesma allowlist dos agentes) e o runner ``external_tool_call``
+    # revalida allowlist/grant/habilitação no instante da execução
+    # (V-06 — revogação imediata, REQ-070/AC-083). O credencial do
+    # conector sai do vault Fernet apenas in-memory (REQ-068).
+    # SDD: REQ-067, REQ-069, REQ-070, RN-027, AC-080, AC-082, AC-083
+    tools_repository = ToolRepository(pool)
+    tool_permissions_repository = ToolPermissionRepository(pool)
+    permission_guard = PermissionGuard(
+        tools_repository,
+        tool_permissions_repository,
+        activity_service,
+        audit_repository,
+        proposal_approvals,
+    )
+    mcp_servers_repository = McpServerRepository(pool)
+    mcp_connector_service = McpConnectorService(
+        pool,
+        mcp_servers_repository,
+        tools_repository,
+        tool_permissions_repository,
+        McpVault(settings.mcp_credential_key),
+        audit_repository,
+    )
+    external_tool_runner = ExternalToolRunner(
+        conversations=conversation_service,
+        activities=activity_service,
+        audit=audit_repository,
+        tools=tools_repository,
+        permissions=tool_permissions_repository,
+        servers=mcp_servers_repository,
+        connectors=mcp_connector_service,
+    )
+
     proposal_detector = ProposalDetector(
         messages=MessageRepository(pool),
         conversations=conversation_service,
@@ -275,6 +323,10 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         # allowlist habilitada.
         sites=ExternalSiteService(pool, external_sites_repository),
         jobs=job_service,
+        # Ferramentas externas no chat (decisão 6): catálogo no prompt +
+        # classificação via PermissionGuard na proposta.
+        tools=tools_repository,
+        permission_guard=permission_guard,
     )
     proposal_executor = ProposalExecutor(
         pool=pool,
@@ -347,6 +399,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         TASK_CREATE_JOB: task_create_runner.run,
         CHAT_PROPOSAL_DETECT_JOB: proposal_detector.run,
         CHAT_CONSULT_JOB: consult_runner.run,
+        EXTERNAL_TOOL_CALL_JOB: external_tool_runner.run,
     }
     if settings.schedules_enabled:
         handlers[SCHEDULE_RUN_JOB] = schedule_run_runner.run

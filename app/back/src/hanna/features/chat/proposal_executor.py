@@ -36,6 +36,7 @@ from hanna.features.chat.proposals import CHAT_PROPOSAL_OPERATION
 from hanna.features.conversations.service import ConversationService
 from hanna.features.external_sites.service import ExternalSiteService
 from hanna.features.jobs.service import JobService
+from hanna.features.mcp.runner import EXTERNAL_TOOL_CALL_JOB
 from hanna.features.schedules.service import ScheduleService
 from hanna.features.tasks.service import TaskService
 from hanna.integrations.external import SITE_PROVIDER
@@ -194,6 +195,8 @@ class ProposalExecutor:
             return f"Site cadastrado na allowlist: {site.name} ({site.url})."
         if action_type == "consultar_site":
             return await self._dispatch_consult(request, params=params, user_id=user_id)
+        if action_type == "ferramenta_externa":
+            return await self._dispatch_external_tool(request, params=params)
         msg = f"tipo de ação desconhecido na execução: {action_type!r}"
         raise ValueError(msg)
 
@@ -255,6 +258,47 @@ class ProposalExecutor:
         )
         return (
             "Consulta à internet aprovada; a resposta com as fontes "
+            "chegará nesta conversa em instantes."
+        )
+
+    async def _dispatch_external_tool(
+        self,
+        request: ApprovalRequest,
+        *,
+        params: dict[str, Any],
+    ) -> str:
+        """Enfileira a chamada da ferramenta externa aprovada.
+
+        A chamada real e a revalidação plena (V-06) ficam no runner
+        ``external_tool_call`` (``features/mcp/runner.py``) — num só
+        lugar; aqui só se registra o efeito agendado (precedente
+        ``_dispatch_consult``). ``max_attempts=1`` (V-02): falha do
+        conector vai a ``DEAD`` sem reexecução. O ``validate_use`` já
+        foi feito na borda de ``_execute`` — o runner revalida
+        allowlist/grant/habilitação no instante da execução.
+        """
+        tool_name = str(params.get("name") or "")
+        if not tool_name:
+            raise ValueError("ferramenta_externa: name ausente")
+        payload = request.payload or {}
+        conversation_id = str(payload.get("conversation_id") or "")
+        if not conversation_id:
+            raise ValueError("ferramenta_externa: conversation_id ausente")
+        raw_tool_params = params.get("params")
+        tool_params = raw_tool_params if isinstance(raw_tool_params, dict) else {}
+        await self._jobs.enqueue(
+            kind=EXTERNAL_TOOL_CALL_JOB,
+            payload={
+                "conversation_id": conversation_id,
+                "tool_name": tool_name,
+                "tool_params": tool_params,
+                "proposal_id": str(request.id),
+            },
+            idempotency_key=f"external_tool_call:{request.id}",
+            max_attempts=1,
+        )
+        return (
+            f"Ferramenta externa `{tool_name}` aprovada; a resposta "
             "chegará nesta conversa em instantes."
         )
 
