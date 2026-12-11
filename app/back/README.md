@@ -191,6 +191,111 @@ com `external_provider` declarado **e** `HANNA_EXTERNAL_ENABLED=true`
 (divulgação auditada antes/depois da requisição — AC-028/AC-029);
 provedores limitados a registro fechado com `https://` (V-03).
 
+## MCP — servidor e conectores externos (integracoes-mcp)
+
+Feature `docs/domains/hanna/integracoes-mcp/` (REQ-061..070): expõe o HANNA
+como servidor MCP **somente leitura** no path `/mcp` da API existente
+(QO-002/decisão 2 — sem porta/serviço novo) e conecta **servidores MCP
+externos** (GitHub, Jira, Figma, outros) como fonte de ferramentas no chat.
+Ambos são **opt-in**, desligados por padrão (REQ-061).
+
+### Servidor MCP — habilitação (duas camadas)
+
+O mount só responde com **as duas camadas ligadas** (decisão 5 —
+fail-closed; recusas são auditadas como `mcp_request_denied`):
+
+| Camada | Como ligar |
+|--------|------------|
+| Deployment | `HANNA_MCP_SERVER_ENABLED=true` (env — `docker-compose.yml` já interpola do `.env`) |
+| App | toggle na página **MCP** (`/mcp`) — REQ-064 |
+
+O acesso exige **token bearer** criado na página (segredo exibido **uma
+única vez** na criação; no banco só o hash SHA-256 — REQ-062/063/
+AC-076/077). Ferramentas expostas (somente leitura, annotation
+`read_only_hint=true`): `hanna_search_memory`, `hanna_list_conversations`,
+`hanna_get_conversation`, `hanna_list_schedules`, `hanna_list_tasks`.
+
+Exemplo com o SDK oficial (`mcp` v2, Streamable HTTP — mesma forma usada
+nos testes de integração):
+
+```python
+import httpx2
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+async with httpx2.AsyncClient(
+    headers={"Authorization": f"Bearer {token}"}
+) as http_client, streamable_http_client(
+    "http://localhost:8001/mcp", http_client=http_client
+) as (read_stream, write_stream):
+    async with ClientSession(read_stream, write_stream) as session:
+        await session.initialize()
+        tools = await session.list_tools()
+```
+
+### Conectores externos e chave de credenciais (REQ-065..070)
+
+| Variável | Default | Descrição |
+|----------|---------|-----------|
+| `HANNA_MCP_CREDENTIAL_KEY` | — | Chave Fernet das credenciais de conectores (32 bytes base64 **urlsafe**); vive **fora do banco**; ausente → salvar/atualizar credencial **falha fechado** (REQ-068) |
+| `HANNA_MCP_ALLOWED_HOSTS` | — | Hosts extras aceitos no header `Host` do servidor (CSV, ex.: `192.168.1.50:8001`); loopbacks sempre permitidos (DNS rebinding — V-03) |
+
+Geração da chave — o Fernet **rejeita** base64 padrão com `+`/`/`
+(`openssl rand -base64 32` puro nem sempre serve):
+
+```bash
+python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# alternativa: openssl rand -base64 32 | tr '+/' '-_'
+```
+
+- O backup **redige** a chave pela denylist vigente de
+  `app/back/scripts/backup.sh` (nomes contendo `KEY`/`CREDENTIAL`/`TOKEN`
+  viram `<redacted>` no artefato `config.gpg`); a chave também nunca entra
+  no dump do banco (credenciais ficam criptografadas em repouso).
+- A credencial do conector **nunca** é retornada pela API após salva (a UI
+  exibe apenas o indicador `has_credential`).
+- Ferramentas importadas seguem a convenção `<server_slug>__<tool>` e são
+  classificadas por annotation MCP na importação (`read_only_hint=true` →
+  `CONDICIONADA`; demais → `PROTEGIDA`), ajustáveis por ferramenta na
+  página **MCP** (V-09; revogação via `DELETE /api/v1/tools/{id}/permission`).
+  Remover o servidor cascateia ferramentas/permissões/histórico de execuções
+  (`audit_logs` sobrevivem).
+- Chamadas externas no chat passam pelo `PermissionGuard` (RN-027):
+  LIVRE/CONDICIONADA executam imediato (job `external_tool_call` com
+  `max_attempts=1` — **sem reexecução automática**, V-02); PROTEGIDA gera
+  cartão de aprovação; o runner **revalida** ferramenta/permissão/servidor
+  no instante da execução (V-06).
+
+### Exposição em LAN (QO-002 — mudança documentada)
+
+Por padrão o compose publica a API **somente em loopback**
+(`127.0.0.1:8001`). Para expor na LAN, altere o mapeamento de porta no
+`docker-compose.yml` (ex.: `"8001:8000"` ou um IP específico),
+**mantendo o bearer obrigatório** (`/mcp` não usa autenticação por cookie).
+Declare o host em `HANNA_MCP_ALLOWED_HOSTS` — o `transport_security` do SDK
+recusa com **421** pedidos cujo header `Host` está fora da allowlist
+(proteção contra DNS rebinding):
+
+```bash
+HANNA_MCP_SERVER_ENABLED=true
+HANNA_MCP_ALLOWED_HOSTS=192.168.1.50:8001   # host:port como os clientes verão
+```
+
+### Guias de conexão (resumo — V-05)
+
+Os guias completos com passo a passo ficam na página **MCP** (`/mcp`).
+Fatos verificados na plan-validation §2.5:
+
+| Serviço | Endpoint (Streamable HTTP) | Autenticação | Observações |
+|---------|----------------------------|--------------|-------------|
+| GitHub | `https://api.githubcopilot.com/mcp/` | Bearer (PAT ou OAuth) | Variante somente leitura `…/mcp/readonly`; o repo open-source `github/github-mcp-server` usa **stdio** (container local) e não se encaixa no conector v1 (somente HTTP) |
+| Jira (Atlassian) | `https://mcp.atlassian.com/v1/mcp` | OAuth 2.1 ou API token via Basic (`email:token`) | O endpoint legado `/v1/sse` foi **descontinuado em 2026-06-30** |
+| Figma (Dev Mode) | `http://127.0.0.1:3845/mcp` | Nenhuma (app desktop local) | Exige o app desktop do Figma com o Dev Mode MCP Server ativo; com a HANNA em contêiner → `http://host.docker.internal:3845/mcp` |
+
+O conector v1 alcança apenas **Streamable HTTP** (sem stdio/SSE); URLs de
+conector devem ser `http`/`https`, sem credenciais embutidas nem fragmento
+(V-07 — recusa com mensagem clara).
+
 ## Estrutura
 
 ```
