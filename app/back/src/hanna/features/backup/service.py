@@ -40,8 +40,12 @@ from hanna.shared.logging import get_logger
 
 logger = get_logger(__name__)
 
-#: Quantidade de atividades consultadas para o cruzamento de verificação.
-_VERIFICATION_LOOKBACK = 20
+#: Quantidade de entradas ``BackupGerado`` consultadas para o cruzamento de
+#: verificação. Cada execução registra uma entrada com os artefatos gerados
+#: (dump + config), então este valor cobre com folga a janela exibida
+#: (``_MAX_COPIES`` — cópias mais antigas que o lookback podem aparecer como
+#: ``desconhecida`` mesmo verificadas; B-01 da revisão independente).
+_VERIFICATION_LOOKBACK = 50
 
 #: Máximo de cópias exibidas (mais recentes primeiro).
 _MAX_COPIES = 50

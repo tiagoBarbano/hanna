@@ -130,6 +130,15 @@ class RestoreRunner:
             return
 
         async with self._lock:
+            # Limpeza de temporários órfãos de crashes anteriores (B-02):
+            # um dump em claro de uma execução morta não deve persistir no
+            # diretório de backups (o finally abaixo cobre os caminhos
+            # normais; isto cobre SIGKILL/OOM/queda de energia).
+            # SDD: AC-071, RNF-013
+            for orphan in Path(self._backup_dir).glob(".hanna-restore-*"):
+                with contextlib.suppress(OSError):
+                    orphan.unlink()
+
             # 1) Snapshot pré-restore obrigatório (fail-closed — V-04/decisão 6).
             if not await self._backup_runner.run_snapshot():
                 await self._fail(

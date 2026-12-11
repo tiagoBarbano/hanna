@@ -94,6 +94,76 @@ pelos healthchecks do compose e pelo proxy.
 Testes: `tests/unit/test_transport_encryption_and_backup.py` (SDD:
 RNF-003/AC-019) — inclui round-trip com gpg real quando disponível.
 
+## Backup e restauração no app (backup-restauracao)
+
+Feature `docs/domains/hanna/backup-restauracao/` (REQ-054..060): backup
+agendado pelo worker com verificação e restauração **somente por ação
+humana** (RN-026) pela página `/backup`. Complementa o `scripts/backup.sh`
+da seção anterior (o app o utiliza como rotina).
+
+### Habilitação (opt-in; produção)
+
+A feature é **desligada por padrão**. Para habilitar (dev ou produção):
+
+```bash
+HANNA_BACKUP_ENABLED=true                # liga o job backup_daily no worker
+HANNA_BACKUP_INTERVAL_SECONDS=21600      # default 6 h (QO-001)
+HANNA_BACKUP_RETENTION_DAYS=30           # retenção (0 = mantém tudo)
+HANNA_BACKUP_RESTORE_TIMEOUT_SECONDS=300 # timeout do restore
+HANNA_BACKUP_CONFIG_FILE=/run/hanna/backup-config.env  # ver abaixo
+```
+
+Infra (já no `docker-compose.yml` da raiz): volume `hanna_backups`
+(worker rw, api ro) + passphrase gpg via bind-mount read-only com modo
+`600` no host (`secrets/backup.pass`, uid 10001). O destino deve residir
+em armazenamento criptografado ou com acesso restrito ao host.
+
+**Arquivo de configuração (V-01):** `HANNA_BACKUP_CONFIG_FILE` aponta o
+arquivo copiado a cada execução como artefato `hanna-<ts>.config.gpg`
+(**redigido**: chaves sensíveis e valores com credencial embutida viram
+`<redacted>`). No dev compose, o `.env` da raiz é montado read-only no
+worker em `/run/hanna/backup-config.env`. Em produção, fixe a fonte por
+forma de deploy (ex.: arquivo dedicado montado read-only) — a ausência do
+arquivo com a variável definida **falha a execução (fail-closed)**, nunca
+silencia.
+
+### Restauração pelo app (REQ-059)
+
+`POST /api/v1/backups/restore` (autenticado) enfileira o job
+`backup_restore` com `max_attempts=1` — **sem retry automático**: uma nova
+tentativa exige nova ação humana. O job gera primeiro um snapshot do banco
+atual (fail-closed: falha do snapshot aborta o restore) e então executa
+`pg_restore --clean --if-exists --no-owner` sob lock compartilhado com o
+backup. O resultado fica visível na página `/backup` (lista de cópias +
+último resultado; cópias órfãs aparecem como verificação `desconhecida`).
+
+Limite operacional (B-03 da revisão independente): **não desligue
+`HANNA_BACKUP_ENABLED` com jobs `backup_restore` pendentes** — após um
+restart com a flag desligada o handler não é registrado e o job enfileirado
+fica órfão até `DEAD` (falha sem efeito destrutivo).
+
+### Restauração manual do `.env` (QO-002)
+
+O artefato `hanna-<ts>.config.gpg` tem os segredos **redigidos** por
+design (RNF-013): ele serve para recuperação de configuração não sensível,
+não das credenciais. Para restaurar o `.env` após um desastre:
+
+1. Descriptografe o artefato com a passphrase vigente:
+   `gpg --batch --pinentry-mode loopback --passphrase-file secrets/backup.pass --decrypt hanna-<ts>.config.gpg > config-restaurado.env`;
+2. Revise o arquivo e **re-preencha manualmente** os valores que estão
+   como `<redacted>` (senhas, URLs com credencial etc.) — eles não
+   estiveram no artefato;
+3. Substitua o arquivo de configuração usado pelo deploy (ex.: o `.env` da
+   raiz no dev) e **reinicie os contêineres** (`docker compose up -d
+   --force-recreate`) para que as novas variáveis sejam carregadas;
+4. Confirme que o banco restaurado está acessível e que o próximo job
+   `backup_daily` conclui com sucesso (página `/backup`).
+
+Observação: o restore pelo app recria as tabelas a partir do dump —
+registros de `jobs`/`activities` criados após o snapshot do artefato
+restaurado são perdidos (comportamento esperado de restauração destrutiva;
+o rastro auditável é `audit_logs` → `BackupRestaurado`).
+
 ## Agendamentos de tarefas (agendamentos-tarefas)
 
 Rotinas recorrentes criadas pelo usuário autenticado (REQ-016..021). A

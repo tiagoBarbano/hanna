@@ -143,6 +143,17 @@ class TestRestoreRunnerFlow:
         assert len(restore_audit) == 1
         assert restore_audit[0]["payload"]["artifact"] == ARTIFACT
 
+    async def test_orphan_plaintext_temporaries_cleaned(self, tmp_path: Path) -> None:
+        """SDD: AC-071, RNF-013 (B-02) — temporários órfãos de crash limpos."""
+        runner, activities, _, _, _ = _make_runner(tmp_path)
+        orphan = tmp_path / "backups" / ".hanna-restore-crashed.dump"
+        orphan.write_bytes(b"dump em claro de um processo morto")
+
+        await runner.run({"artifact": ARTIFACT})
+
+        assert not orphan.exists()
+        assert len(activities.completed) == 1  # restore segue o fluxo normal
+
     async def test_snapshot_failure_aborts_restore_fail_closed(
         self, tmp_path: Path
     ) -> None:
