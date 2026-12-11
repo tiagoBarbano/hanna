@@ -160,7 +160,10 @@ class TestBackupConfigRedaction:
     def test_retention_covers_config_artifacts(
         self, backup_sandbox: dict[str, str], tmp_path: Path
     ) -> None:
-        """Retenção (hanna-*.gpg) remove config.gpg antigos também."""
+        """Retenção (hanna-*.gpg) remove config.gpg antigos também.
+
+        SDD: REQ-057, AC-072
+        """
         import time as _time
 
         backup_dir = Path(backup_sandbox["HANNA_BACKUP_DIR"])

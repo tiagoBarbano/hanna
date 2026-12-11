@@ -25,7 +25,8 @@ PROTECTED_PATHS = [
     "/api/v1/tools",
     # SDD: REQ-022, AC-040 (sites permitidos — gerenciamento exige sessão)
     "/api/v1/external-sites",
-    # SDD: REQ-060, RNF-013 (estado do backup exige sessão autenticada)
+    # SDD: REQ-060, RNF-013, AC-073
+    # (estado do backup e restore exigem sessão autenticada)
     "/api/v1/backups",
 ]
 

@@ -161,6 +161,7 @@ SIZE_BYTES="$(stat -c '%s' "$OUT" 2>/dev/null || wc -c <"$OUT")"
 log "backup concluído: $OUT ($SIZE_BYTES bytes)"
 
 # 4) Retenção: remove backups mais antigos que o limite (0 = mantém todos).
+# SDD: REQ-057, AC-072
 if [ "$RETENTION_DAYS_" -gt 0 ]; then
     find "$HANNA_BACKUP_DIR" -maxdepth 1 -type f -name 'hanna-*.gpg' \
         -mtime "+$RETENTION_DAYS_" -delete
