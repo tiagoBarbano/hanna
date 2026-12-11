@@ -5,7 +5,7 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:19Z",
+  "updatedAt": "2026-12-11T01:37:21Z",
   "artifacts": {
     "specification": "docs/domains/hanna/integracoes-mcp/specification.md",
     "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md",
@@ -69,7 +69,12 @@
       ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-11T01:37:21Z",
+      "evidence": [
+        "Aprovacao humana na conversa em 2026-12-11 (PO: 'sim. aprovo.') sobre: revisao independente reviews/integracoes-mcp-independent-review.md (sdd-review em contexto novo, veredito Apto para PR — 0 BLOCKER/0 REQUIRED/1 RISK/3 SUGGESTION; RISK 1 + SUGGESTION 2/3 corrigidos, SUGGESTION 4 aceita como divida tecnica no §9); commits 284721d..5ca133d; testing-evidence.md (backend 552/552, Playwright 31/31, ruff/mypy/lint limpos, validacao ao vivo SDK mcp v2); traceability.md (matriz completa, 25/25 IDs com marcadores)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
       "status": "not_started"
@@ -254,6 +259,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "docs/domains/hanna/integracoes-mcp/traceability.md: matriz REQ-061..070/RNF-015/016/RN-027..029/AC-075..084 -> codigo -> testes (todos concluidos); validador check_traceability.py sem erro 'sem marcador' para os IDs da feature; checklist completo (revisao independente conducted em contexto novo — reviews/integracoes-mcp-independent-review.md, veredito Apto para PR, RISK 1 + SUGGESTION 2/3 corrigidos, SUGGESTION 4 aceita como divida documentada no §9)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:20Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:21Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao humana na conversa em 2026-12-11 (PO: 'sim. aprovo.') sobre: revisao independente reviews/integracoes-mcp-independent-review.md (sdd-review em contexto novo, veredito Apto para PR — 0 BLOCKER/0 REQUIRED/1 RISK/3 SUGGESTION; RISK 1 + SUGGESTION 2/3 corrigidos, SUGGESTION 4 aceita como divida tecnica no §9); commits 284721d..5ca133d; testing-evidence.md (backend 552/552, Playwright 31/31, ruff/mypy/lint limpos, validacao ao vivo SDK mcp v2); traceability.md (matriz completa, 25/25 IDs com marcadores)"
       ]
     }
   ]
