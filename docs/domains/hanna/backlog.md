@@ -37,6 +37,19 @@ do minipc/benchmark; próximo run depende de escolha do PO)
 | 8 | **PWA / notificações push** | Instalar como app com Web Push; complementa as notificações in-app | Médio |
 | 9 | **Exportação de relatórios** | Execuções e resumos em Markdown/PDF baixáveis | Baixo |
 
+## Novos candidatos (2026-12-10, inspirados no Nod/n8n Labs; priorização a definir pelo PO)
+
+Registrados a pedido do PO após comparação com o [Nod](https://nod.n8n.io/)
+(preview open source do n8n Labs). Nenhuma dessas features está na
+specification do MVP (Telegram/WhatsApp e MCP são exclusões explícitas lá);
+cada uma vira um run SDD com specification própria quando priorizada.
+
+| Feature | Justificativa | Esforço estimado |
+|---------|---------------|------------------|
+| **MCP (Model Context Protocol)** | Plugaria servers MCP externos no sistema existente de ferramentas/permissões/aprovações (`CommandService` + `tool_executions`), reutilizando o modelo de aprovação por operação; menor atrito com o local-first | Médio |
+| **Multi-provider de modelos** (OpenAI, Anthropic, Gemini, OpenRouter, etc.) | Camada de abstração de LLM + UI de configurações; combina com o item 6 (gestão de modelos no app); exige decisão de política para manter coerência com local-first (providers opt-in) | Médio-alto |
+| **Canal Telegram** (e futuramente WhatsApp) | Canal externo de entrada/notificação; Telegram usa Bot API oficial (simples); WhatsApp exige API Business oficial com aprovação Meta (ou risco com alternativas não-oficiais); dados permanecem locais | Médio |
+
 ## Já coberto (não re-registrar)
 
 - **Memória ativa no chat (RAG)** — já entregue no MVP (REQ-004/005):
@@ -56,3 +69,4 @@ início de cada run dependem de decisão explícita do PO (gate
 | 2026-12-09 | Backlog inicial após roadmap de features; `chat-que-age` em andamento | Agente SDD (a pedido do PO) |
 | 2026-12-10 | `chat-que-age` entregue até codeReview; nova feature `consulta-web-agente` registrada e em andamento (Opção B — aprovação por domínio, decidida pelo PO na conversa) | Agente SDD (a pedido do PO) |
 | 2026-12-10 | `consulta-web-agente` entregue até codeReview (gates testing/codeReview aprovados por Tiago Ventura; commits `ad91341`..`5144195` pushados) | Agente SDD (a pedido do PO) |
+| 2026-12-10 | Registrados 3 novos candidatos inspirados no Nod/n8n Labs (MCP, multi-provider de modelos, canal Telegram/WhatsApp) na seção própria; priorização fica a cargo do PO | Agente SDD (a pedido do PO) |
