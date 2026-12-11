@@ -5,20 +5,26 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:03Z",
+  "updatedAt": "2026-12-11T01:37:06Z",
   "artifacts": {
-    "specification": "docs/domains/hanna/integracoes-mcp/specification.md"
+    "specification": "docs/domains/hanna/integracoes-mcp/specification.md",
+    "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md"
   },
   "stages": {
     "specification": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-11T01:37:03Z",
+      "status": "approved",
+      "updatedAt": "2026-12-11T01:37:04Z",
       "evidence": [
-        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovacao funcional da specification confirmada na conversa em 2026-12-10; documento docs/domains/hanna/integracoes-mcp/specification.md (REQ-061..070, RNF-015/016, RN-027..029, AC-075..084; QO-001..003 em aberto com responsaveis)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-11T01:37:06Z",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "implementationPlan": {
       "status": "not_started"
@@ -61,6 +67,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:04Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao funcional da specification confirmada na conversa em 2026-12-10; documento docs/domains/hanna/integracoes-mcp/specification.md (REQ-061..070, RNF-015/016, RN-027..029, AC-075..084; QO-001..003 em aberto com responsaveis)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:05Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:06Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
