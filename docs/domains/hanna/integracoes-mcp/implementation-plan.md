@@ -14,20 +14,42 @@
 ## 0. Decisões de projeto (resolução de QO-001..003 e G-01..G-05)
 
 > Questões 1–3 vêm da Specification §18 (QO-001..003); 4–8 da Analysis §7
-> (G-01..G-05). As respostas abaixo são **propostas do plano** — a confirmação
-> do PO no gate `implementationPlan` (ou ajuste na conversa) as torna definitivas
-> e serão refletidas na tabela de QO da specification na etapa de traceability.
+> (G-01..G-05). As respostas abaixo foram **confirmadas pelo PO no gate
+> `implementationPlan` (2026-12-11)** e serão refletidas na tabela de QO da
+> specification na etapa de traceability. As ressalvas V-01..V-09 da validação
+> de plano (`plan-validation.md`, veredito APROVADO COM RESSALVAS, nenhuma ALTA)
+> foram incorporadas nesta revisão direcionada de 2026-12-11 (§0.1) — sem
+> mudança de escopo ou de decisões aprovadas.
 
 | # | Questão | Decisão (proposta) | Justificativa |
 |---|---------|--------------------|---------------|
 | 1 | **QO-001** — servidor MCP habilitado por default? | **Desabilitado (opt-in) em duas camadas**: env `HANNA_MCP_SERVER_ENABLED=false` (kill-switch de deployment) **e** toggle no app persistido em `mcp_server_config` (default `false`). Responde só com **ambas** ligadas. | Precedente `backup_enabled`/`schedules_enabled` (Análise §3.6); a spec REQ-064 exige toggle pelo dono **no app**, o env cobre operação sem redeploy; padrão conservador coerente com local-first |
 | 2 | **QO-002** — escopo de rede | **Montar o servidor MCP na API existente, no path `/mcp`** — sem porta/serviço novo. Exposição = exposição da API (compose hoje publica `127.0.0.1:8001` → loopback por default). LAN só por mudança documentada no mapeamento de porta do compose, mantendo bearer obrigatório + auditoria. | Menor superfície nova; evita topology/healthcheck/compose extra; responde QO-002 sem decisão de infra além da existente; bearer + auditoria (REQ-062/063) cobrem o caso LAN |
-| 3 | **QO-003** — quais servidores nos guias GitHub/Jira/Figma | **Somente servidores oficiais/first-party**: GitHub — `github/github-mcp-server` (GitHub MCP oficial; remoto hospedado ou container local); Jira — Remote MCP Server oficial da Atlassian; Figma — Dev Mode MCP Server oficial (HTTP local). Guias = conteúdo próprio da HANNA (docs + ajuda na UI) linkando esses servidores; **nenhum servidor de terceiros embutido**. | Elimina risco de licença/supply chain de pacotes de terceiros nos guias; tokens de usuário padrão de cada serviço; se um oficial não atender, decidir caso a caso com o PO (novo registro) |
-| 4 | **G-01** — SDK vs. manual | **SDK oficial Python `mcp` v2** (MIT; pin `mcp>=2,<3`): servidor via `MCPServer` + app Streamable HTTP montado no FastAPI; cliente via `Client` + `streamable_http_client` com `httpx` AsyncClient próprio (bearer). | Decisão do PO em 2026-12-11 ("open para rodar local… gostei da sua sugestão"); v2 atende as revisões 2025 **e** 2026 do protocolo sem flag, cliente in-memory para testes, Python ≥3.11 (projeto usa 3.12); manual reimplementaria protocolo (risco de conformidade) |
+| 3 | **QO-003** — quais servidores nos guias GitHub/Jira/Figma | **Somente servidores oficiais/first-party**, no caminho HTTP (o conector v1 não alcança stdio): GitHub — MCP remoto hospedado `https://api.githubcopilot.com/mcp/` (oficial; bearer PAT ou OAuth; variante `/readonly`) — o repo open-source `github/github-mcp-server` é **stdio** (container local) e não se encaixa no v1; Jira — Remote MCP Server oficial da Atlassian `https://mcp.atlassian.com/v1/mcp` (Streamable HTTP; o legado `/v1/sse` foi descontinuado em 2026-06-30; auth OAuth 2.1 ou API token via Basic `email:token`); Figma — Dev Mode MCP Server oficial (app desktop local, `http://127.0.0.1:3845/mcp`, sem auth; API em contêiner → `host.docker.internal`). Guias = conteúdo próprio da HANNA (docs + ajuda na UI) com esses endpoints corretos; **nenhum servidor de terceiros embutido**. | Elimina risco de licença/supply chain de pacotes de terceiros nos guias; tokens de usuário padrão de cada serviço; fatos de endpoint/transporte/auth verificados na plan-validation §2.5 (V-05); se um oficial não atender, decidir caso a caso com o PO (novo registro) |
+| 4 | **G-01** — SDK vs. manual | **SDK oficial Python `mcp` v2** (MIT; pin `mcp>=2,<3`): servidor via `MCPServer` + app Streamable HTTP montado no FastAPI, **com wiring do `session_manager` no lifespan da API e `transport_security`** (V-03); cliente via `Client` + `streamable_http_client` com **`httpx2.AsyncClient`** próprio (bearer) — a v2 removeu `httpx` em favor de `httpx2>=2.5.0` (V-01). Dependências obrigatórias novas da v2 a avaliar junto: `opentelemetry-api>=1.28` e `mcp-types` (pin exato à versão do SDK); timeouts efetivos do cliente v2 a confirmar na implementação (V-01). | Decisão do PO em 2026-12-11 ("open para rodar local… gostei da sua sugestão"); v2 atende as revisões 2025 **e** 2026 do protocolo sem flag, cliente in-memory para testes, Python ≥3.11 (projeto usa 3.12 — verificado); manual reimplementaria protocolo (risco de conformidade); detalhe do cliente corrigido pela plan-validation (V-01) |
 | 5 | **G-02** — bearer vs. default-deny | Path `/mcp` **fora da autenticação por cookie** (entra em `PUBLIC_PATHS` apenas como "dispensado de cookie") com **middleware ASGI dedicado envolvendo o mount do SDK, fail-closed**: token ausente/inválido/revogado → 401 + auditoria; servidor desligado (env **ou** DB) → recusa + auditoria. Teste de guarda dedicado à superfície (padrão dos guards de `backup-restauracao`). | Não altera o `AuthMiddleware` (menor risco de regressão no núcleo); a autenticação real fica no mount MCP com falha fechada; guard testado impede regressão do default-deny |
-| 6 | **G-03** — ferramentas externas no chat | **Fluxo consciente de classificação (espelho do `CommandService`)**: detector de propostas ganha a ação `ferramenta_externa`; na proposta, `PermissionGuard.authorize`: **negado** → descarta + audita; **PROTEGIDA** → solicitação de aprovação (operação `chat_proposal`, payload `action_type=ferramenta_externa`) → cartão no app; **LIVRE/CONDICIONADA** → job novo `external_tool_call` (executa imediato; CONDICIONADA já registra atividade dentro do guard). `ProposalExecutor._dispatch` ganha o branch `ferramenta_externa`: `confirm_approval` na borda + chamada do conector + resultado como mensagem do assistente (precedente `chat_consult`/`consult_runner`). | Cumpre RN-027 ponta a ponta reusando PermissionGuard/aprovações vigentes (decisão do PO); o chat atual não tem tool calling nativo (Análise §3.3) e este caminho é o de menor atrito (Análise §8) |
+| 6 | **G-03** — ferramentas externas no chat | **Fluxo consciente de classificação (espelho do `CommandService`)**: detector de propostas ganha a ação `ferramenta_externa` (extensão da constante fechada `PROPOSAL_ACTION_TYPES`); na proposta, `PermissionGuard.authorize`: **negado** → descarta + audita; **PROTEGIDA** → solicitação de aprovação (operação `chat_proposal`, payload `action_type=ferramenta_externa`) → cartão no app; **LIVRE/CONDICIONADA** → job novo `external_tool_call` **com `max_attempts=1`** (executa imediato; CONDICIONADA já registra atividade dentro do guard). `ProposalExecutor._dispatch` ganha o branch `ferramenta_externa`: validação da aprovação na borda (precedente do executor vigente) + chamada do conector + resultado como mensagem do assistente (precedente `chat_consult`/`consult_runner`). O runner **revalida allowlist/grant/habilitação no instante da execução** — `confirm_approval` revalida apenas a aprovação (V-06). | Cumpre RN-027 ponta a ponta reusando PermissionGuard/aprovações vigentes (decisão do PO); o chat atual não tem tool calling nativo (Análise §3.3) e este caminho é o de menor atrito (Análise §8); `max_attempts=1` corrige a contradição com o default 3 da fila (V-02, precedente `_RESTORE_MAX_ATTEMPTS=1`); revalidação na execução cobre revogação imediata (V-06/REQ-070) |
 | 7 | **G-04** — credenciais externas | **Criptografia em repouso (Fernet via `cryptography`)**; chave em env `HANNA_MCP_CREDENTIAL_KEY` (32 bytes base64; `openssl rand -base64 32`), **fora do banco**; salvar credencial sem chave → **fail-closed**; API nunca retorna a credencial após salva (exibida uma única vez no formulário de criação); **redação** de representações do token em resultados de ferramentas, logs, auditoria e notificações (padrão Nod). | Sem precedente no código (Análise §3.8); Fernet é maduro e wheel-based; chave fora do DB impede que dump do banco exponha credenciais; redação cobre AC-081; sinergia com o backup: a denylist vigente de `backup.sh` (`KEY\|CREDENTIAL\|TOKEN…`) já redige essa env no artefato `config.gpg` |
-| 8 | **G-05** — nomes/revogação | **Extensão aditiva da tabela `tools`**: colunas `mcp_server_id UUID REFERENCES mcp_servers(id) ON DELETE CASCADE` + `external_name TEXT`; convenção `tools.name = <server_slug>__<tool_name>` (slug sanitizado lower-ascii). `UNIQUE` preservada. Remoção do servidor cascateia tools+grants. Na importação, grant criado com classificação **derivada das annotations MCP** (`readOnlyHint=true` → `CONDICIONADA`; demais → `PROTEGIDA`), ajustável pelo dono via `PATCH /tools` vigente. | Resolve colisão entre servidores sem migration destrutiva; grants/revogação/auditoria continuam nos mecanismos vigentes (RN-027/REQ-070); defaults prudentes (padrão Nod/pattern 1) sem análise manual |
+| 8 | **G-05** — nomes/revogação | **Extensão aditiva da tabela `tools`**: colunas `mcp_server_id UUID REFERENCES mcp_servers(id) ON DELETE CASCADE` + `external_name TEXT`; convenção `tools.name = <server_slug>__<tool_name>` (slug sanitizado lower-ascii; `tools.name` é TEXT UNIQUE sem limite de comprimento — V-08). `UNIQUE` preservada. Remoção do servidor cascateia tools, grants **e histórico de execuções** dessas ferramentas (`tool_executions` tem CASCADE em `tools`; `audit_logs` sobrevive — V-08, consequência conhecida e registrada). Na importação, grant criado com classificação **derivada das annotations MCP** (`read_only_hint=true` → `CONDICIONADA`; demais → `PROTEGIDA`; na API Python v2 os annotations são snake_case — V-08), ajustável pelo dono via `PATCH /api/v1/tools/{id}/permission` vigente (V-09). | Resolve colisão entre servidores sem migration destrutiva; grants/revogação/auditoria continuam nos mecanismos vigentes (RN-027/REQ-070); defaults prudentes (padrão Nod/pattern 1) sem análise manual |
+
+### 0.1 Ressalvas da validação de plano incorporadas (2026-12-11)
+
+> `plan-validation.md` (validador independente) — veredito **APROVADO COM
+> RESSALVAS**, nenhuma ressalva ALTA/bloqueante. Correções direcionadas
+> incorporadas abaixo; nenhuma decisão aprovada foi reaberta e nenhum
+> requisito foi alterado.
+
+| Ressalva | Classificação | Onde foi incorporada |
+|----------|---------------|----------------------|
+| V-01 — cliente v2 usa `httpx2` (não `httpx`); novas deps `opentelemetry-api`/`mcp-types`; confirmar timeouts efetivos | MÉDIA | §0 decisão 4; §3 (linha de dependências); §5.1/§5.2 (`pyproject.toml`); §7 passo 1 |
+| V-02 — `max_attempts=1` no enqueue de `external_tool_call` (default da fila é 3) | MÉDIA | §0 decisão 6; §1 (diagrama worker); §5.2 (`proposals.py`); §6 (AC-082); §7 passo 5 |
+| V-03 — wiring `session_manager` no lifespan da API + `transport_security` (421 em hosts fora do allowlist/LAN) | MÉDIA | §0 decisão 4; §1 (diagrama); §3 (nova linha); §5.2 (`main.py`, README); §7 passo 3 |
+| V-04 — estender `PROTECTED_PATHS` de `test_session_required.py` com `/api/v1/mcp` | BAIXA | §5.2 (novo arquivo listado); §6 (regressão); §7 passo 3 |
+| V-05 — fatos corretos dos guias GitHub/Jira/Figma (endpoints/transporte/auth) | BAIXA | §0 decisão 3; §5.1 (`guides.ts`); §5.2 (README); §7 passo 6 |
+| V-06 — revalidar allowlist/grant/habilitação na execução (`confirm_approval` revalida só a aprovação) | BAIXA | §0 decisão 6; §3 (nova linha); §4 (runner); §6 (AC-083); §7 passo 5 |
+| V-07 — validação de URL/SSRF no cadastro de conectores | BAIXA | §3 (nova linha); §4 (conector); §6; §7 passo 4 |
+| V-08 — fatos de schema favoráveis à decisão 8 (TEXT UNIQUE; cascade inclui `tool_executions`; annotations snake_case) | INFORMATIVA | §0 decisão 8 |
+| V-09 — endpoint real `PATCH /api/v1/tools/{id}/permission`; baseline 466 verificado; caminhos de teste aderentes | INFORMATIVA | §0 decisões 6/8; §1; §5.1/§5.2; §6 |
 
 ## 1. Arquitetura Proposta
 
@@ -37,24 +59,28 @@ api (FastAPI existente — nenhum serviço/porta novo; decisão 2)
   │    ├─ middleware ASGI bearer (fail-closed — decisão 5)
   │    │    └─ valida: env HANNA_MCP_SERVER_ENABLED ∧ mcp_server_config.enabled
   │    │       ∧ token ativo (SHA-256, compare_digest) → senão 401 + auditoria
-  │    └─ SDK mcp v2 (MCPServer, streamable-http; revisões 2025+2026)
+  │    └─ SDK mcp v2 (MCPServer, streamable-http; revisões 2025+2026;
+  │         wiring session_manager no lifespan da API + transport_security — V-03)
   │         └─ 5 ferramentas somente leitura (annotations readOnlyHint=true):
   │              hanna_search_memory · hanna_list_conversations ·
   │              hanna_get_conversation · hanna_list_schedules · hanna_list_tasks
   │              └─ reusam MemoryService/ConversationService/ScheduleService/
   │                 TaskService com user_id = dono único (RN-006)
-  └─ /api/v1/mcp/*  (admin do dono — sessão cookie; default-deny vigente)
+  └─ /api/v1/mcp/*  (admin do dono — sessão cookie; default-deny vigente;
+       PROTECTED_PATHS do teste de regressão estendido com /api/v1/mcp — V-04)
        ├─ GET/POST/DELETE tokens · GET/PATCH configuração do servidor
-       └─ conectores: CRUD + credencial (vault, decisão 7) + testar/importar
-          ferramentas (descoberta via SDK Client) · ferramentas importadas
-          (listagem + revogação via PATCH /tools vigente)
+       └─ conectores: CRUD (validação de URL http/https — V-07) + credencial
+          (vault, decisão 7) + testar/importar ferramentas (descoberta via
+          SDK Client) · ferramentas importadas (listagem + revogação via
+          PATCH /api/v1/tools/{id}/permission — V-09)
   auditoria: AuditLogRepository (mcp_token_created/revoked,
   mcp_request_denied, mcp_tool_called, mcp_server_*, mcp_tools_imported)
 
 worker (Poller existente)
   ├─ job NOVO external_tool_call — chamada de conector (SDK Client +
-  │    bearer descriptografado in-memory; timeouts padrão do SDK; sem retry
-  │    automático): resultado → mensagem do assistente na conversa +
+  │    bearer descriptografado in-memory; max_attempts=1 — sem reexecução
+  │    automática (V-02); revalida allowlist/grant/habilitação antes de
+  │    chamar (V-06)): resultado → mensagem do assistente na conversa +
   │    atividade + auditoria; falha → erro reportado, núcleo intacto (REQ-069)
   └─ ProposalExecutor._dispatch — branch ferramenta_externa (caminho
        PROTEGIDA aprovado: confirm_approval + mesma chamada do conector)
@@ -68,7 +94,8 @@ front (Next.js — padrão backup/external-sites)
 Fronteiras reusadas **sem alteração de regra**: `AuthMiddleware` (cookie — só
 ganha `/mcp` na lista de dispensação, decisão 5), `PermissionGuard`,
 `ApprovalService` (operação `chat_proposal` vigente), `ActivityService`,
-`AuditLogRepository`, fila `jobs`, `PATCH /tools` (permissões), migrations
+`AuditLogRepository`, fila `jobs`, `PATCH /api/v1/tools/{id}/permission`
+(permissões — V-09), migrations
 forward-only (V014 única). Notificação in-app em falha de conector: **não**
 (erro no chat + auditoria; evita ruído — registrado em §3).
 
@@ -105,18 +132,21 @@ forward-only (V014 única). Notificação in-app em falha de conector: **não**
 
 | Risco | Mitigacao/Controle | Responsável |
 |-------|--------------------|-------------|
-| Prompt injection/injeção de schema via servidor externo malicioso (Análise §5, spec R2) | defaults prudentes por annotation (não-`readOnlyHint` → PROTEGIDA); sanitização do schema importado (remover `pattern`/`patternProperties` antes de validação local — padrão Nod); resultados entram como dados na mensagem do assistente, nunca como instruções; chamada protegida passa por `confirm_approval` | Implementação + `sdd-security` na revisão |
-| Abertura indevida do default-deny ao dispensar cookie em `/mcp` (Análise §5) | middleware bearer fail-closed no mount (decisão 5); guard dedicado (`test_mcp_guard.py`): `/mcp` **nunca** responde sem token válido ativo e servidor habilitado; auditoria de toda recusa | Implementação + testes |
+| Prompt injection/injeção de schema via servidor externo malicioso (Análise §5, spec R2) | defaults prudentes por annotation (não-`readOnlyHint` → PROTEGIDA); sanitização do schema importado (remover `pattern`/`patternProperties` antes de validação local — padrão Nod); resultados entram como dados na mensagem do assistente, nunca como instruções; chamada protegida passa por aprovação e o runner revalida grant/habilitação na execução (V-06) | Implementação + `sdd-security` na revisão |
+| Abertura indevida do default-deny ao dispensar cookie em `/mcp` (Análise §5) | middleware bearer fail-closed no mount (decisão 5); guard dedicado (`test_mcp_guard.py`): `/mcp` **nunca** responde sem token válido ativo e servidor habilitado; auditoria de toda recusa; `PROTECTED_PATHS` de `test_session_required.py` estendido com `/api/v1/mcp` (V-04) | Implementação + testes |
 | Vazamento de credenciais (Análise §5) | Fernet + chave fora do DB; exibição única; API nunca retorna credencial salva; redação de representações do token em resultados/logs/auditoria; teste dedicado varre artefatos por valores reais e padrões (espírito do `test_backup_config_redaction.py`) | Implementação + testes |
 | Colisão de nomes `tools.name` / grants órfãos (Análise §5) | slug `server__tool` + `UNIQUE`; cascade `mcp_server_id`; teste de convenção e de remoção | Implementação + testes |
-| Dependências novas (`mcp`, `cryptography`) — supply chain/licença | pins `mcp>=2,<3` e `cryptography>=44`; avaliação com `sdd-vulnerability` + `sdd-license-compliance` **antes do uso** (security-process §2, etapa 4); MIT/Apache-2.0 esperados | Implementação + agentes standalone |
+| Dependências novas (`mcp`, `cryptography`, `httpx2`, `opentelemetry-api`, `mcp-types`) — supply chain/licença | pins `mcp>=2,<3`, `cryptography>=44`, `httpx2>=2.5.0` (obrigatória na v2 — V-01); avaliação do conjunto completo com `sdd-vulnerability` + `sdd-license-compliance` **antes do uso** (security-process §2, etapa 4); MIT/Apache-2.0 esperados | Implementação + agentes standalone |
 | Regressão no fluxo de chat/propostas (Análise §5) | branches aditivos (detector/dispatch); suíte vigente (baseline 466) mantida verde; teste de cada classificação | Implementação + testes |
 | Exposição acidental fora do loopback sem QO-002 respondido | decisão 2: sem porta nova; LAN exige mudança documentada no compose; bearer + auditoria em ambos os casos | Operação (Tiago Ventura) |
-| Servidor externo indisponível/lento degradando o chat | timeouts padrão do SDK (30 s connect / 300 s read); sem retry automático; erro reportado ao agente e auditoria; núcleo intacto (REQ-069) + teste dedicado | Implementação + testes |
+| Servidor externo indisponível/lento degradando o chat | timeouts efetivos do cliente v2 (a confirmar na implementação — V-01); enqueue com `max_attempts=1` — **sem reexecução automática** (V-02); erro reportado ao agente e auditoria; núcleo intacto (REQ-069) + teste dedicado | Implementação + testes |
 | Embeddings indisponível → `hanna_search_memory` falha | ferramenta retorna erro gracioso (payload de erro MCP), demais ferramentas seguem (REQ-069 por ferramenta) | Implementação |
 | Job `external_tool_call` bloqueado por restore longo (poller sequencial) | aceitável (worker único, sem escala planejada — limite conhecido do modelo `jobs`, precedente V-08 de backup); timeouts limitam dano | Registro no plano |
 | Dump de backup contém credenciais **criptografadas** | chave `HANNA_MCP_CREDENTIAL_KEY` fora do DB; denylist vigente de `backup.sh` já redige a env no `config.gpg`; documentação no README | Implementação + operação |
 | Falha de conector sem notificação (decisão de escopo) | erro visível no chat + auditoria; notificação seria ruído em uso frequente — se o PO quiser, vira ajuste fino | PO (aceite no gate) |
+| SSRF/endereço interno no cadastro de conectores (V-07) | validar URL com utilitário vigente (`normalize_url`) + restringir esquema a `http`/`https`; **sem allowlist de hosts** — justificado por single-user local + cadastro explícito do dono (RN-029); URL inválida recusada com mensagem clara + teste | Implementação + testes |
+| Wiring do mount: `session_manager` fora do lifespan ou `Host` fora do allowlist (V-03) | `mcp.session_manager.run()` no lifespan da API; `transport_security` configurado para o cenário LAN (documentado no README); teste de integração monta o app real (não só o servidor isolado) | Implementação + testes |
+| Revogação entre aprovação e execução (V-06, REQ-070) | runner revalida allowlist/grant/habilitação no instante da chamada; cenário "revogado antes do dispatch" coberto no teste do AC-083 | Implementação + testes |
 
 Limites: v1 cobre Streamable HTTP (sem stdio/SSE/stdio-wrapper); token
 estático (OAuth 2.1 = evolução futura registrada na spec §16); single-user
@@ -127,10 +157,10 @@ estático (OAuth 2.1 = evolução futura registrada na spec §16); single-user
 - `McpTokenService` (novo) — geração (segredo `secrets.token_urlsafe(32)`, hash SHA-256), listagem, revogação, validação constant-time; auditoria;
 - `McpServerConfig` (novo) — toggle no app (tabela `mcp_server_config`, linha única); combinado com env (decisão 1);
 - Bearer middleware (novo, `server_auth.py`) — ASGI fail-closed envolvendo o mount do SDK (decisão 5);
-- Servidor MCP (novo, `server.py`/`tools.py`) — `MCPServer` com as 5 ferramentas de leitura + annotations; montagem do app Streamable HTTP;
+- Servidor MCP (novo, `server.py`/`tools.py`) — `MCPServer` com as 5 ferramentas de leitura + annotations (snake_case na v2 — V-08); montagem do app Streamable HTTP com wiring do `session_manager` no lifespan + `transport_security` (V-03);
 - `McpVault` (novo, `vault.py`) — Fernet encrypt/decrypt + redação de segredos (decisão 7);
-- `McpConnectorService` (novo) — CRUD de servidores, testar conexão + descoberta (SDK `Client` + `streamable_http_client` com bearer), importação de ferramentas com classificação por annotation (decisão 8);
-- Runner `external_tool_call` (novo, `runner.py`) — handler do worker: chamada do conector, mensagem do assistente, atividade/auditoria, falha graciosa;
+- `McpConnectorService` (novo) — CRUD de servidores (validação de URL http/https — V-07), testar conexão + descoberta (SDK `Client` + `streamable_http_client` com bearer via `httpx2.AsyncClient` — V-01), importação de ferramentas com classificação por annotation (decisão 8);
+- Runner `external_tool_call` (novo, `runner.py`) — handler do worker: revalidação de allowlist/grant/habilitação no instante da execução (V-06), chamada do conector (`max_attempts=1` — V-02), mensagem do assistente, atividade/auditoria, falha graciosa;
 - Detector/executor de propostas (alterados) — ação `ferramenta_externa` nos dois caminhos (decisão 6);
 - Front `features/mcp/` + página `/mcp` (novos) — servidor (toggle/tokens) + conectores (CRUD/guia/ferramentas).
 
@@ -142,23 +172,24 @@ estático (OAuth 2.1 = evolução futura registrada na spec §16); single-user
 - `app/back/src/hanna/migrations/versions/v014_V014.py` + `sql/V014__mcp.sql` — `mcp_tokens` (id, label, token_hash UNIQUE, created_at, revoked_at), `mcp_servers` (id, name UNIQUE, url, credential_encrypted, enabled, created_at, updated_at), `mcp_server_config` (id CHECK=1, enabled); `ALTER TABLE tools ADD COLUMN mcp_server_id UUID REFERENCES mcp_servers(id) ON DELETE CASCADE, ADD COLUMN external_name TEXT`;
 - `app/back/tests/unit/test_mcp_vault.py`, `test_mcp_naming.py`, `test_mcp_tokens.py`, `test_mcp_server_tools.py` (mapeamento serviço↔ferramenta + annotations);
 - `app/back/tests/integration/test_mcp_server_endpoint.py`, `test_mcp_guard.py`, `test_mcp_connector_import.py`, `test_external_tool_flow.py`;
-- `app/front/src/features/mcp/mcp.api.ts`, `mcp-view.tsx` (seções servidor/conectores), `guides.ts` (texto dos guias GitHub/Jira/Figma — decisão 3);
+- `app/front/src/features/mcp/mcp.api.ts` (revogação via `PATCH /api/v1/tools/{id}/permission` — V-09), `mcp-view.tsx` (seções servidor/conectores), `guides.ts` (texto dos guias GitHub/Jira/Figma — decisão 3, com endpoints/transporte/auth corretos — V-05);
 - `app/front/src/app/(shell)/mcp/page.tsx`;
 - `app/front/tests/e2e/mcp/mcp.spec.ts`.
 
 ### 5.2 Alterados
 
-- `app/back/pyproject.toml` — dependências `mcp>=2,<3` e `cryptography>=44` (avaliadas antes do uso — §3);
+- `app/back/pyproject.toml` — dependências `mcp>=2,<3`, `cryptography>=44` e `httpx2>=2.5.0` (obrigatória na v2 — V-01; `opentelemetry-api`/`mcp-types` entram transitivamente via `mcp` — avaliar o conjunto antes do uso, §3); confirmar na implementação os timeouts efetivos do cliente v2 e o nome exato da utility de teste in-memory (V-01/V-09);
 - `app/back/src/hanna/config/settings.py` — `mcp_server_enabled: bool = False`, `mcp_credential_key: str | None = None` (descrições com marcadores SDD);
-- `app/back/src/hanna/main.py` — montar app Streamable HTTP do SDK em `/mcp` envolto pelo middleware bearer; incluir router admin de MCP;
+- `app/back/src/hanna/main.py` — montar app Streamable HTTP do SDK em `/mcp` envolto pelo middleware bearer; **wiring do `mcp.session_manager.run()` no lifespan da API + `transport_security`** (V-03); incluir router admin de MCP;
 - `app/back/src/hanna/features/auth/middleware.py` — `/mcp` em `PUBLIC_PATHS` **apenas como dispensação de cookie** (a autenticação bearer é do mount — decisão 5), com comentário apontando o guard;
-- `app/back/src/hanna/features/chat/proposals.py` — prompt do detector com ferramentas externas disponíveis (nome/descrição/importância) + branch `ferramenta_externa` (authorize → descarta/cartão/job `external_tool_call`);
-- `app/back/src/hanna/features/chat/proposal_executor.py` — branch `ferramenta_externa` no `_dispatch` (`confirm_approval` + chamada do conector + registro);
+- `app/back/tests/integration/test_session_required.py` — estender `PROTECTED_PATHS` com `/api/v1/mcp` (V-04);
+- `app/back/src/hanna/features/chat/proposals.py` — prompt do detector com ferramentas externas disponíveis (nome/descrição/importância) + extensão da `frozenset` fechada `PROPOSAL_ACTION_TYPES` + branch `ferramenta_externa` (authorize → descarta/cartão/job `external_tool_call` com `max_attempts=1` — V-02);
+- `app/back/src/hanna/features/chat/proposal_executor.py` — branch `ferramenta_externa` no `_dispatch` (validação da aprovação na borda seguindo o precedente vigente + chamada do conector + registro; a revalidação de grant na execução é do runner — V-06);
 - `app/back/src/hanna/worker/__main__.py` — compor runner e registrar handler `external_tool_call`;
 - `docker-compose.yml` — envs `HANNA_MCP_SERVER_ENABLED` (default `false`) e `HANNA_MCP_CREDENTIAL_KEY` (interpolação do `.env`);
 - `.env.example` (raiz) e `app/back/.env.example` — documentar as duas envs (geração da chave: `openssl rand -base64 32`; nota de redação no backup);
 - `app/front/src/components/shell/nav-items.ts` — item `{ href: "/mcp", label: "MCP", icon: … }`;
-- `app/back/README.md` — habilitação do servidor (duas camadas), geração de chave, procedimento LAN (QO-002/decisão 2), resumo dos guias.
+- `app/back/README.md` — habilitação do servidor (duas camadas), geração de chave, procedimento LAN (QO-002/decisão 2, incluindo `transport_security` — V-03), resumo dos guias (endpoints corretos — V-05, incluindo nota `host.docker.internal` do Figma).
 
 ## 6. Testes Previstos
 
@@ -171,10 +202,14 @@ estático (OAuth 2.1 = evolução futura registrada na spec §16); single-user
 | AC-079 | `test_mcp_connector_import.py` (cadastro → descoberta via servidor SDK in-process/ASGITransport → ferramentas importadas com slug + classificação por annotation; guia presente na UI via `guides.ts`) + `mcp.spec.ts` | integração + e2e |
 | AC-080 | `test_external_tool_flow.py` (LIVRE → job executado + atividade; CONDICIONADA → guard registra + executa; PROTEGIDA → aprovação → `confirm_approval` → chamada; negado → descarta + audita; aprovação expirada → não executa) | integração |
 | AC-081 | `test_mcp_vault.py` (round-trip; sem chave → fail-closed; varredura por valores reais/padrões em resultados/logs/auditoria) + `mcp.spec.ts` (credencial exibida 1× e nunca depois) | unitário + e2e |
-| AC-082 | `test_external_tool_flow.py` (conector fora do ar → erro ao agente, chat segue; sem retry automático) | integração |
-| AC-083 | `test_mcp_connector_import.py` (servidor desabilitado → ferramentas param de ser disponibilizadas/executadas; grant revogado via `PATCH /tools` → guard nega) + `mcp.spec.ts` | integração + e2e |
+| AC-082 | `test_external_tool_flow.py` (conector fora do ar → erro ao agente, chat segue; **sem reexecução** — job `max_attempts=1` vai a DEAD sem retry (V-02); credencial inválida (401) → erro + auditoria, sem vazar credencial; conector lento/timeout → erro gracioso + registro) | integração |
+| AC-083 | `test_mcp_connector_import.py` (servidor desabilitado → ferramentas param de ser disponibilizadas/executadas; grant revogado via `PATCH /api/v1/tools/{id}/permission` → guard nega; **revogação entre aprovação e execução → não executa** (V-06)) + `mcp.spec.ts` | integração + e2e |
 | AC-084 | `test_mcp_server_endpoint.py` (assert de que `tools/list` contém exatamente o conjunto de leitura; nenhum serviço de escrita/commands linkado no módulo do servidor) | integração |
-| — | Regressão: suíte pytest completa (baseline 466 + novos), ruff, mypy; front lint/typecheck/build; Playwright | suíte |
+| REQ-068 | atualização e remoção de credencial pelo dono (endpoints + round-trip do vault) | integração |
+| — (V-07) | URL inválida no cadastro (esquema não-http/https, malformada) → recusa com mensagem clara | integração |
+| — (decisão 8) | colisão de slug: dois servidores importando a mesma ferramenta → nomes distintos (`srv1__get_x`/`srv2__get_x`), importação bem-sucedida | integração |
+| — (AC-076) | token revogado em sessão ativa → próxima requisição 401 | integração |
+| — | Regressão: suíte pytest completa (baseline 466 + novos), ruff, mypy; front lint/typecheck/build; Playwright; `PROTECTED_PATHS` de `test_session_required.py` estendido com `/api/v1/mcp` (V-04) | suíte |
 
 Validação ao vivo (pós-implementação, autorização do PO): `docker compose up`
 com `HANNA_MCP_SERVER_ENABLED=true` + chave; cliente MCP real (ex.: `mcp`
@@ -184,12 +219,12 @@ dono. Evidências em `testing-evidence.md`.
 
 ## 7. Ordem de Implementação
 
-1. **Dependências + config + migration V014** — pin `mcp`/`cryptography` (avaliados com `sdd-vulnerability`/`sdd-license-compliance` antes do uso), settings, V014 — verifica com `alembic upgrade head` em banco dev + ruff/mypy (pré-condição de tudo);
+1. **Dependências + config + migration V014** — pin `mcp`/`cryptography`/`httpx2` (conjunto completo avaliado com `sdd-vulnerability`/`sdd-license-compliance` antes do uso — V-01); confirmar os timeouts efetivos do cliente v2 e o nome exato da utility de teste in-memory; settings, V014 — verifica com `alembic upgrade head` em banco dev + ruff/mypy (pré-condição de tudo);
 2. **Vault + naming + tokens** — `vault.py`, `naming.py`, `McpTokenService` — verifica com `test_mcp_vault.py`, `test_mcp_naming.py`, `test_mcp_tokens.py` (AC-076, AC-081 parcial);
-3. **Superfície do servidor MCP** — `server.py`/`tools.py` (5 ferramentas + annotations), middleware bearer, mount em `/mcp`, `PUBLIC_PATHS`, endpoints admin de tokens/config — verifica com `test_mcp_server_endpoint.py` + `test_mcp_guard.py` (AC-075, AC-077, AC-078, AC-084);
-4. **Conectores** — CRUD + credencial (vault) + descoberta/importação com classificação — verifica com `test_mcp_connector_import.py` (AC-079, AC-083 parcial);
-5. **Chat** — branch do detector + dispatch do executor + job/handler `external_tool_call` — verifica com `test_external_tool_flow.py` (AC-080, AC-082);
-6. **Front** — página `/mcp` + nav + api client + guias — verifica com lint/typecheck/build + `mcp.spec.ts` (AC-079..083 na UI);
+3. **Superfície do servidor MCP** — `server.py`/`tools.py` (5 ferramentas + annotations), middleware bearer, mount em `/mcp` com **wiring `session_manager` no lifespan + `transport_security`** (V-03), `PUBLIC_PATHS`, endpoints admin de tokens/config, extensão de `PROTECTED_PATHS` (V-04) — verifica com `test_mcp_server_endpoint.py` (montando o app real, não só o servidor isolado) + `test_mcp_guard.py` + `test_session_required.py` (AC-075, AC-077, AC-078, AC-084);
+4. **Conectores** — CRUD (com validação de URL http/https — V-07) + credencial (vault) + descoberta/importação com classificação — verifica com `test_mcp_connector_import.py` (AC-079, AC-083 parcial);
+5. **Chat** — branch do detector + dispatch do executor + job/handler `external_tool_call` (`max_attempts=1` — V-02; revalidação na execução — V-06) — verifica com `test_external_tool_flow.py` (AC-080, AC-082);
+6. **Front** — página `/mcp` + nav + api client + guias (endpoints corretos — V-05) — verifica com lint/typecheck/build + `mcp.spec.ts` (AC-079..083 na UI);
 7. **Docs + regressão + validação ao vivo** — `.env.example`, README, suíte completa, ruff/mypy, Playwright, validação compose — verifica com evidências no `testing-evidence.md`.
 
 Dependências: 1→2/3/4; 2→3/4; 3→6 (contratos admin antes da UI); 4→5
@@ -197,19 +232,21 @@ Dependências: 1→2/3/4; 2→3/4; 3→6 (contratos admin antes da UI); 4→5
 
 ## 8. Decisões Pendentes
 
-> Questões 1–8 da seção 0: propostas neste plano; a aprovação do gate
-> `implementationPlan` pelo PO (ou ajuste na conversa) as confirma.
-> Itens operacionais registrados:
+> Questões 1–8 da seção 0: confirmadas pelo PO no gate `implementationPlan`
+> (2026-12-11). Ressalvas V-01..V-09 da validação de plano incorporadas na
+> revisão de 2026-12-11 (§0.1). Itens operacionais registrados:
 
 | Questão | Responsável | Status |
 |---------|-------------|--------|
-| Confirmar respostas QO-001/002/003 e decisões G-01..G-05 (seção 0) | PO (Tiago Ventura) | aberta — no gate do plano |
+| Confirmar respostas QO-001/002/003 e decisões G-01..G-05 (seção 0) | PO (Tiago Ventura) | resolvida — gate `implementationPlan` aprovado (2026-12-11) |
 | Refletir QO respondidas na specification (tabela §18) | Agente SDD (traceability) | registrada — pós-aprovação |
 | Gerar `HANNA_MCP_CREDENTIAL_KEY` no host e habilitar `HANNA_MCP_SERVER_ENABLED=true` quando desejado | Operação (Tiago Ventura) | registrada — pré-condição de uso |
-| Aceite de "falha de conector sem notificação in-app" (§3) | PO (Tiago Ventura) | aberta — no gate do plano |
+| Aceite de "falha de conector sem notificação in-app" (§3) | PO (Tiago Ventura) | aberta — no gate `planValidation` |
+| Ressalvas V-01..V-09 da validação de plano | Agente SDD (plano) | incorporadas — revisão de 2026-12-11 (§0.1) |
 
 ## 9. Histórico
 
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-11 | Plano inicial derivado da specification e analysis aprovadas; QO-001..003 e G-01..G-05 resolvidos como propostas (seção 0); direção SDK oficial `mcp` v2 confirmada pelo PO em conversa (open/local) | Agente SDD (plan) |
+| 2026-12-11 | Revisão direcionada incorporando as ressalvas V-01..V-09 da plan-validation (`plan-validation.md`): `httpx2` + novas dependências (`opentelemetry-api`/`mcp-types`), `max_attempts=1` no enqueue, wiring `session_manager`/`transport_security`, `PROTECTED_PATHS`, fatos dos guias GitHub/Jira/Figma, revalidação na execução, validação de URL/SSRF, cascade/annotations snake_case, endpoint real de permissão; criada a subseção 0.1. Sem mudança de escopo ou de decisões aprovadas | Agente SDD (revisão do plano) |

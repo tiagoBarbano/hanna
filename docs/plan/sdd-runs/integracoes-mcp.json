@@ -5,7 +5,7 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:09Z",
+  "updatedAt": "2026-12-11T01:37:12Z",
   "artifacts": {
     "specification": "docs/domains/hanna/integracoes-mcp/specification.md",
     "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md",
@@ -29,14 +29,19 @@
       "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-11T01:37:09Z",
+      "status": "approved",
+      "updatedAt": "2026-12-11T01:37:10Z",
       "evidence": [
-        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovacao confirmada na conversa em 2026-12-11 (PO: 'Aprovado, pode seguir'); decisoes da secao 0 (QO-001..003 e G-01..G-05) confirmadas; artefato docs/domains/hanna/integracoes-mcp/implementation-plan.md (commit 1c13bb0)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-11T01:37:12Z",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "implementation": {
       "status": "not_started"
@@ -133,6 +138,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:10Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao confirmada na conversa em 2026-12-11 (PO: 'Aprovado, pode seguir'); decisoes da secao 0 (QO-001..003 e G-01..G-05) confirmadas; artefato docs/domains/hanna/integracoes-mcp/implementation-plan.md (commit 1c13bb0)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:11Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:12Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
