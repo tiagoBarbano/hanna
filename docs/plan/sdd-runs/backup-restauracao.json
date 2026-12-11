@@ -5,11 +5,12 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:44Z",
+  "updatedAt": "2026-12-10T20:28:47Z",
   "artifacts": {
     "specification": "docs/domains/hanna/backup-restauracao/specification.md",
     "analysis": "docs/domains/hanna/backup-restauracao/analysis.md",
-    "implementationPlan": "docs/domains/hanna/backup-restauracao/implementation-plan.md"
+    "implementationPlan": "docs/domains/hanna/backup-restauracao/implementation-plan.md",
+    "traceability": "docs/domains/hanna/backup-restauracao/traceability.md"
   },
   "stages": {
     "specification": {
@@ -53,14 +54,19 @@
       "approver": "Tiago Ventura"
     },
     "testing": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T20:28:44Z",
+      "status": "completed",
+      "updatedAt": "2026-12-10T20:28:45Z",
       "evidence": [
-        "etapa 'testing' iniciada via sdd/scripts/control.py start"
-      ]
+        "docs/domains/hanna/backup-restauracao/testing-evidence.md (reexecucao 465/465 backend, 58/58 testes da feature, ruff/mypy limpos em 2026-12-10; aprovacao explicita na conversa)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-10T20:28:47Z",
+      "evidence": [
+        "docs/domains/hanna/backup-restauracao/traceability.md (matriz completa REQ-054..060/RNF-013/014/RN-026/AC-068..074/V-01..08; validador sem erro para os IDs da feature; correcoes de marcadores somente comentarios revalidadas)"
+      ]
     },
     "codeReview": {
       "status": "not_started"
@@ -218,6 +224,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:45Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/backup-restauracao/testing-evidence.md (reexecucao 465/465 backend, 58/58 testes da feature, ruff/mypy limpos em 2026-12-10; aprovacao explicita na conversa)"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:46Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:47Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/backup-restauracao/traceability.md (matriz completa REQ-054..060/RNF-013/014/RN-026/AC-068..074/V-01..08; validador sem erro para os IDs da feature; correcoes de marcadores somente comentarios revalidadas)"
       ]
     }
   ]
