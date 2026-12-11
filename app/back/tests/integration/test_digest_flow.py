@@ -100,8 +100,8 @@ class TestDigestRepository:
             await conn.execute(
                 "INSERT INTO schedule_runs "
                 "(schedule_id, scheduled_at, status, result, finished_at) "
-                "VALUES ($1, now() - interval '1 hour', 'CONCLUIDA', "
-                "'{\"summary\": \"ok\"}'::jsonb, now() - interval '1 hour')",
+                "VALUES ($1, now(), 'CONCLUIDA', "
+                "'{\"summary\": \"ok\"}'::jsonb, now())",
                 schedule_id,
             )
             await conn.execute(
