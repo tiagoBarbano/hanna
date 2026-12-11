@@ -46,7 +46,7 @@ cada uma vira um run SDD com specification própria quando priorizada.
 
 | Feature | Justificativa | Esforço estimado |
 |---------|---------------|------------------|
-| **MCP (Model Context Protocol)** | Plugaria servers MCP externos no sistema existente de ferramentas/permissões/aprovações (`CommandService` + `tool_executions`), reutilizando o modelo de aprovação por operação; menor atrito com o local-first | Médio |
+| **MCP (Model Context Protocol)** | Plugaria servers MCP externos no sistema existente de ferramentas/permissões/aprovações (`CommandService` + `tool_executions`), reutilizando o modelo de aprovação por operação; menor atrito com o local-first | Médio | **Priorizado pelo PO em 2026-12-10** — run SDD `integracoes-mcp` aberto (escopo expandido a pedido do PO: também conectar a servidores MCP externos — GitHub, Jira, Figma etc. — via HTTP/SSE, token conforme o MCP) |
 | **Multi-provider de modelos** (OpenAI, Anthropic, Gemini, OpenRouter, etc.) | Camada de abstração de LLM + UI de configurações; combina com o item 6 (gestão de modelos no app); exige decisão de política para manter coerência com local-first (providers opt-in) | Médio-alto |
 | **Canal Telegram** (e futuramente WhatsApp) | Canal externo de entrada/notificação; Telegram usa Bot API oficial (simples); WhatsApp exige API Business oficial com aprovação Meta (ou risco com alternativas não-oficiais); dados permanecem locais | Médio |
 
