@@ -5,12 +5,17 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:02Z",
-  "artifacts": {},
+  "updatedAt": "2026-12-11T01:37:03Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/integracoes-mcp/specification.md"
+  },
   "stages": {
     "specification": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-11T01:37:02Z"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-11T01:37:03Z",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "analysis": {
       "status": "not_started"
@@ -46,6 +51,16 @@
       "actor": "agente-sdd",
       "evidence": [
         "run criado via sdd/scripts/control.py new 'integracoes-mcp'"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:03Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
