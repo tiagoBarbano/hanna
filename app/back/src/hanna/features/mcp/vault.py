@@ -38,8 +38,10 @@ class McpVault:
                 self._fernet = Fernet(key.strip().encode("utf-8"))
             except (ValueError, TypeError) as exc:
                 raise McpVaultError(
-                    "HANNA_MCP_CREDENTIAL_KEY inválida (esperado 32 bytes base64 "
-                    "urlsafe — gere com ``openssl rand -base64 32``)."
+                    "HANNA_MCP_CREDENTIAL_KEY inválida (esperado 32 bytes "
+                    "base64 urlsafe — gere com ``python3 -c \"from "
+                    "cryptography.fernet import Fernet; "
+                    "print(Fernet.generate_key().decode())\"``)."
                 ) from exc
 
     @property

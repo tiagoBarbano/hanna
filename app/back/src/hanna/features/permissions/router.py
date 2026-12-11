@@ -1,7 +1,8 @@
 """Rotas de ferramentas e permissões (plano §4.2).
 
-``GET /tools`` e ``PATCH /tools/{id}/permission`` — RN-001/RN-008,
-AC-009/024/025. Router apenas valida contratos e chama o Service.
+``GET /tools``, ``PATCH /tools/{id}/permission`` e
+``DELETE /tools/{id}/permission`` — RN-001/RN-008, AC-009/024/025.
+Router apenas valida contratos e chama o Service.
 """
 
 # SDD: RN-001, RN-008, REQ-009, AC-009, AC-024, AC-025
@@ -98,3 +99,29 @@ async def update_permission(
         agent_id=grant.agent_id,
         permission=grant.permission,  # type: ignore[arg-type]
     )
+
+
+# SDD: RN-001, AC-024, REQ-070, AC-083 (integracoes-mcp — revogação de
+# grant único: o PATCH vigente só faz upsert; a remoção do grant era
+# código morto em ToolService.revoke_permission até esta rota).
+@router.delete(
+    "/{tool_id}/permission",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Revoga a permissão de uma ferramenta (por agente ou global)",
+    description=(
+        "Remove o grant (revogação — RN-001/AC-024); sem grant a ferramenta "
+        "deixa de ser disponibilizada (guard nega por default — RN-001). "
+        "Idempotente: remove 0 grants quando não há o que revogar."
+    ),
+    responses={
+        401: {"description": "Sem sessão válida"},
+    },
+)
+async def revoke_permission_route(
+    tool_id: UUID,
+    service: ToolService = Depends(get_tool_service),
+    agent_id: Annotated[UUID | None, Query()] = None,
+) -> None:
+    """Revoga o grant de permissão (global ou por agente)."""
+    await service.revoke_permission(tool_id, agent_id=agent_id)
+

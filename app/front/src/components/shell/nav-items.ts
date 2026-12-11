@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   Brain,
+  Cable,
   CalendarClock,
   DatabaseBackup,
   Globe,
@@ -29,6 +30,8 @@ export const SHELL_NAV_ITEMS: ShellNavItem[] = [
   { href: "/agents", label: "Agentes", icon: Bot },
   { href: "/approvals", label: "Aprovações", icon: ShieldCheck },
   { href: "/activities", label: "Atividades", icon: Activity },
+  // SDD: REQ-061..066 (integracoes-mcp — servidor MCP + conectores).
+  { href: "/mcp", label: "MCP", icon: Cable },
   // SDD: REQ-059/REQ-060 (backup-restauracao — decisão E1 do plano).
   { href: "/backup", label: "Backup", icon: DatabaseBackup },
   { href: "/chat", label: "Chat", icon: MessageSquare },

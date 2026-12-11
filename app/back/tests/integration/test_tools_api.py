@@ -1,6 +1,7 @@
 """Testes de integração do catálogo de ferramentas e permissões (passo 3).
 
 SDD: AC-009, AC-024, AC-025, REQ-009, RN-001, RN-008
+SDD: REQ-070, AC-083 (integracoes-mcp — revogação de grant único)
 """
 
 from uuid import UUID, uuid4
@@ -47,7 +48,7 @@ async def agent_id(pool: DatabasePool) -> UUID:
 
 
 class TestToolsApi:
-    """GET /tools e PATCH /tools/{id}/permission sobre o banco real."""
+    """GET/PATCH/DELETE de permissões sobre o banco real."""
 
     # SDD: REQ-009, AC-025
     async def test_list_tools_returns_allowlist(
@@ -122,6 +123,41 @@ class TestToolsApi:
             f"/api/v1/tools/{tool_id}/permission", json={"permission": "HACKER"}
         )
         assert response.status_code == 422
+
+    # SDD: RN-001, AC-024, REQ-070, AC-083 (integracoes-mcp)
+    async def test_delete_permission_revokes_grant(
+        self, client: httpx.AsyncClient, pool: DatabasePool, tool_id: UUID
+    ) -> None:
+        await _login(client)
+        patch = await client.patch(
+            f"/api/v1/tools/{tool_id}/permission",
+            json={"permission": "LIVRE"},
+        )
+        assert patch.status_code == 200
+
+        response = await client.delete(f"/api/v1/tools/{tool_id}/permission")
+        assert response.status_code == 204
+
+        async with pool.connection() as conn:
+            grants = await conn.fetchval(
+                "SELECT count(*) FROM tool_permissions WHERE tool_id = $1",
+                tool_id,
+            )
+            audit = await conn.fetchval(
+                "SELECT count(*) FROM audit_logs "
+                "WHERE action = 'tool_permission_revoked' AND target = $1",
+                str(tool_id),
+            )
+        assert grants == 0
+        assert audit >= 1
+
+    # SDD: RN-001 (revogação idempotente — sem grant a remove, 204)
+    async def test_delete_permission_without_grant_is_idempotent(
+        self, client: httpx.AsyncClient, tool_id: UUID
+    ) -> None:
+        await _login(client)
+        response = await client.delete(f"/api/v1/tools/{tool_id}/permission")
+        assert response.status_code == 204
 
 
 class TestToolExecutionsRegistration:

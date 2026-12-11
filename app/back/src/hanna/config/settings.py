@@ -371,7 +371,10 @@ class Settings(BaseSettings):
     mcp_credential_key: str | None = Field(
         default=None,
         description=(
-            "Chave Fernet (32 bytes base64, ``openssl rand -base64 32``) para "
+            "Chave Fernet (32 bytes base64 urlsafe — ``python3 -c \"from "
+            "cryptography.fernet import Fernet; "
+            "print(Fernet.generate_key().decode())\"``; ``openssl rand "
+            "-base64 32`` só vale com ``tr '+/' '-_'``) para "
             "as credenciais de servidores MCP externos (REQ-068). Chave fora "
             "do banco; ausente ao salvar/atualizar credencial → fail-closed. "
             "Geração e redação no backup documentadas no README."
