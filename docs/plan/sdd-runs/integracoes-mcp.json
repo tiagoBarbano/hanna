@@ -5,10 +5,11 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:06Z",
+  "updatedAt": "2026-12-11T01:37:09Z",
   "artifacts": {
     "specification": "docs/domains/hanna/integracoes-mcp/specification.md",
-    "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md"
+    "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md",
+    "implementationPlan": "docs/domains/hanna/integracoes-mcp/implementation-plan.md"
   },
   "stages": {
     "specification": {
@@ -20,14 +21,19 @@
       "approver": "Tiago Ventura"
     },
     "analysis": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-11T01:37:06Z",
+      "status": "approved",
+      "updatedAt": "2026-12-11T01:37:07Z",
       "evidence": [
-        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovacao da analysis confirmada na conversa em 2026-12-11 (PO: 'a ideia e q seja open para rodar local. neste caso gostei da sua sugestao. Pode seguir.'); decisao de direcao registrada na mesma conversa: SDK oficial Python mcp v2 (open source, roda local) para servidor MCP + cliente/conectores, sem gateway externo e sem SaaS gerenciado, adotando padroes do Nod (annotations MCP -> classificacao de autonomia, setup privado sem token no contexto do modelo, sanitizacao de schemas externos, politica de endereco digitado pelo dono); artefato docs/domains/hanna/integracoes-mcp/analysis.md (commit fb758fb)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementationPlan": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-11T01:37:09Z",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "planValidation": {
       "status": "not_started"
@@ -97,6 +103,36 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:07Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao da analysis confirmada na conversa em 2026-12-11 (PO: 'a ideia e q seja open para rodar local. neste caso gostei da sua sugestao. Pode seguir.'); decisao de direcao registrada na mesma conversa: SDK oficial Python mcp v2 (open source, roda local) para servidor MCP + cliente/conectores, sem gateway externo e sem SaaS gerenciado, adotando padroes do Nod (annotations MCP -> classificacao de autonomia, setup privado sem token no contexto do modelo, sanitizacao de schemas externos, politica de endereco digitado pelo dono); artefato docs/domains/hanna/integracoes-mcp/analysis.md (commit fb758fb)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:08Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:09Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
