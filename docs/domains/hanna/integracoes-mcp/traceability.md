@@ -89,9 +89,14 @@ Nenhuma correção de marcador foi necessária nesta etapa.
       no README com cenário LAN)
 - [x] Documentação atualizada (README, `.env.example` raiz + back,
       `testing-evidence.md`, guias in-app V-05)
-- [ ] Revisão independente pré-PR realizada em contexto novo
-      (pendente — etapa `codeReview`; relatório em
-      `docs/domains/hanna/integracoes-mcp/reviews/integracoes-mcp-independent-review.md`)
+- [x] Revisão independente pré-PR realizada em contexto novo —
+      `docs/domains/hanna/integracoes-mcp/reviews/integracoes-mcp-independent-review.md`
+      (veredito **Apto para PR**: 0 BLOCKER, 0 REQUIRED, 1 RISK, 3 SUGGESTION).
+      RISK 1 (escopo de `user_id` em `hanna_get_conversation`), SUGGESTION 2
+      (origens `https://` em hosts extras) e SUGGESTION 3 (restauração de
+      estado no e2e de toggle) **corrigidos**; SUGGESTION 4 (default `''` de
+      `mcp_tokens.label`) aceita como dívida técnica documentada no §9 do
+      plano. Relatório não aprova o PR — a aprovação é o gate `codeReview`.
 
 ## 4. Justificativas de Não Aplicabilidade
 

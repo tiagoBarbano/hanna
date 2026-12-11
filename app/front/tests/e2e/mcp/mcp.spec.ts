@@ -156,18 +156,21 @@ test("deve alternar a habilitação do servidor MCP e restaurar o estado", async
   // Act — alterna uma vez (a camada do app responde imediatamente).
   await toggle.click();
 
-  // Assert — feedback na camada do app.
-  await expect(
-    page.getByRole("status").filter({ hasText: "camada do app" }),
-  ).toBeVisible();
-
-  // Act — restaura o estado original (sem efeito colateral na pilha).
-  await page
-    .getByRole("button", {
-      name: wasEnabled ? "Habilitar" : "Desabilitar",
-    })
-    .click();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Servidor MCP" }),
-  ).toBeVisible();
+  try {
+    // Assert — feedback na camada do app.
+    await expect(
+      page.getByRole("status").filter({ hasText: "camada do app" }),
+    ).toBeVisible();
+  } finally {
+    // Act — restaura o estado original mesmo se a asserção falhar (a pilha
+    // é compartilhada entre execuções — revisão independente, SUGGESTION 3).
+    await page
+      .getByRole("button", {
+        name: wasEnabled ? "Habilitar" : "Desabilitar",
+      })
+      .click();
+    await expect(
+      page.getByRole("status").filter({ hasText: "Servidor MCP" }),
+    ).toBeVisible();
+  }
 });

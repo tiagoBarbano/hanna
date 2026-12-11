@@ -176,8 +176,13 @@ def build_transport_security(
     for entry in _normalize_allowed_hosts(allowed_hosts):
         hosts.append(entry)
         origins.append(f"http://{entry}")
+        # Revisão independente (SUGGESTION 2): API atrás de proxy HTTPS na
+        # LAN também é cenário válido — clientes de navegador enviam
+        # Origin https; clientes MCP não enviam Origin (sem impacto).
+        origins.append(f"https://{entry}")
         if ":" not in entry:
             origins.append(f"http://{entry}:*")
+            origins.append(f"https://{entry}:*")
     return TransportSecuritySettings(
         enable_dns_rebinding_protection=True,
         allowed_hosts=hosts,

@@ -40,8 +40,11 @@ pytestmark = pytest.mark.unit
 class _StubConversations:
     """Stub de ConversationService para os testes unitários."""
 
-    def __init__(self, *, not_found: bool = False) -> None:
+    def __init__(
+        self, *, not_found: bool = False, owner_id: UUID | None = None
+    ) -> None:
         self._not_found = not_found
+        self._owner_id = owner_id
 
     async def get_conversation(self, conversation_id: UUID) -> object:
         if self._not_found:
@@ -50,7 +53,7 @@ class _StubConversations:
             id=conversation_id,
             title="Conversa stub",
             created_at=datetime(2026, 12, 11, 12, 0, tzinfo=UTC),
-            user_id=uuid4(),
+            user_id=self._owner_id if self._owner_id is not None else uuid4(),
         )
 
     async def list_messages(self, conversation_id: UUID) -> list[object]:
@@ -220,12 +223,23 @@ async def test_get_conversation_not_found_raises_tool_error() -> None:
 
 async def test_get_conversation_success_returns_json() -> None:
     """Sucesso → JSON com conversa + mensagens (sem campos internos)."""
-    services = cast(ConversationService, _StubConversations())
-    raw = await mcp_tools.hanna_get_conversation(services, uuid4(), str(uuid4()))
+    owner_id = uuid4()
+    services = cast(ConversationService, _StubConversations(owner_id=owner_id))
+    raw = await mcp_tools.hanna_get_conversation(
+        services, owner_id, str(uuid4())
+    )
     payload = json.loads(raw)
     assert payload["conversation"]["title"] == "Conversa stub"
     assert payload["messages"][0]["role"] == "user"
     assert "user_id" not in payload["conversation"]
+
+
+async def test_get_conversation_other_user_not_found() -> None:
+    """Conversa de outro usuário → ToolError idêntico a 'não encontrada'
+    (sem oráculo de existência — revisão independente, RISK 1)."""
+    services = cast(ConversationService, _StubConversations(owner_id=uuid4()))
+    with pytest.raises(ToolError, match="não encontrada"):
+        await mcp_tools.hanna_get_conversation(services, uuid4(), str(uuid4()))
 
 
 # ---------------------------------------------------------------------------

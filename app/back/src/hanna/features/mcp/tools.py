@@ -176,6 +176,12 @@ async def hanna_get_conversation(
         conversation = await services.get_conversation(uuid_value)
     except NotFoundError:
         raise ToolError("Conversa não encontrada") from None
+    # Escopo do dono (RN-006/RNF-015 — revisão independente, RISK 1): o
+    # serviço busca por ID sem filtro de usuário; a ferramenta não expõe
+    # conversa de outro usuário. Mensagem idêntica à de "não encontrada"
+    # para não virar oráculo de existência.
+    if conversation.user_id != user_id:
+        raise ToolError("Conversa não encontrada")
     messages: list[Message] = await services.list_messages(uuid_value)
     return _dump(
         {

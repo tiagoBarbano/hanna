@@ -5,11 +5,13 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:15Z",
+  "updatedAt": "2026-12-11T01:37:19Z",
   "artifacts": {
     "specification": "docs/domains/hanna/integracoes-mcp/specification.md",
     "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md",
-    "implementationPlan": "docs/domains/hanna/integracoes-mcp/implementation-plan.md"
+    "implementationPlan": "docs/domains/hanna/integracoes-mcp/implementation-plan.md",
+    "traceability": "docs/domains/hanna/integracoes-mcp/traceability.md",
+    "independentReview": "docs/domains/hanna/integracoes-mcp/reviews/integracoes-mcp-independent-review.md"
   },
   "stages": {
     "specification": {
@@ -53,10 +55,18 @@
       "approver": "Tiago Ventura"
     },
     "testing": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-11T01:37:17Z",
+      "evidence": [
+        "docs/domains/hanna/integracoes-mcp/testing-evidence.md (commit c298594): regressao backend 551/551; ruff/mypy limpos; front lint/typecheck/build limpos; Playwright 31/31 com mcp.spec.ts 6/6 contra a pilha compose; validacao ao vivo com SDK oficial mcp v2 — servidor (initialize protocol 2025-11-25, tools/list 5 read-only, tools/call real, bearer invalido 401, sem vazamento) e conector (mini servidor MCP real: test 200, import classificado por annotation CONDICIONADA/PROTEGIDA, cascade 204)"
+      ]
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-11T01:37:19Z",
+      "evidence": [
+        "docs/domains/hanna/integracoes-mcp/traceability.md: matriz REQ-061..070/RNF-015/016/RN-027..029/AC-075..084 -> codigo -> testes (todos concluidos); validador check_traceability.py sem erro 'sem marcador' para os IDs da feature; checklist completo (revisao independente conducted em contexto novo — reviews/integracoes-mcp-independent-review.md, veredito Apto para PR, RISK 1 + SUGGESTION 2/3 corrigidos, SUGGESTION 4 aceita como divida documentada no §9)"
+      ]
     },
     "codeReview": {
       "status": "not_started"
@@ -204,6 +214,46 @@
       "actor": "agente-sdd",
       "evidence": [
         "Commits 284721d..c298594 (passos 1-7) + docs/domains/hanna/integracoes-mcp/testing-evidence.md: regressao 551/551, Playwright 31/31 (mcp 6/6), lint/typecheck/build limpos, validacao ao vivo na pilha compose com SDK oficial mcp v2 (servidor: initialize/tools-list 5 read-only/tools-call real/401 bearer invalido; conector: test 200, import classificado por annotation, cascade 204)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:16Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:17Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/integracoes-mcp/testing-evidence.md (commit c298594): regressao backend 551/551; ruff/mypy limpos; front lint/typecheck/build limpos; Playwright 31/31 com mcp.spec.ts 6/6 contra a pilha compose; validacao ao vivo com SDK oficial mcp v2 — servidor (initialize protocol 2025-11-25, tools/list 5 read-only, tools/call real, bearer invalido 401, sem vazamento) e conector (mini servidor MCP real: test 200, import classificado por annotation CONDICIONADA/PROTEGIDA, cascade 204)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:18Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:19Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/integracoes-mcp/traceability.md: matriz REQ-061..070/RNF-015/016/RN-027..029/AC-075..084 -> codigo -> testes (todos concluidos); validador check_traceability.py sem erro 'sem marcador' para os IDs da feature; checklist completo (revisao independente conducted em contexto novo — reviews/integracoes-mcp-independent-review.md, veredito Apto para PR, RISK 1 + SUGGESTION 2/3 corrigidos, SUGGESTION 4 aceita como divida documentada no §9)"
       ]
     }
   ]
