@@ -16,6 +16,7 @@ from hanna.features.activities.repository import Activity, ActivityEvent
 from hanna.features.approvals.repository import ApprovalRequest
 from hanna.features.auth.repository import User, UserSession
 from hanna.features.external_sites.repository import ExternalSite
+from hanna.features.mcp.models import McpToken
 from hanna.features.permissions.repository import (
     Tool,
     ToolExecution,
@@ -548,3 +549,48 @@ class FakeHostResolver:
     async def resolve(self, host: str) -> list[IPAddress]:
         self.calls.append(host)
         return list(self._addresses.get(host, self._default))
+
+
+# ------------------------------------------------- tokens do servidor MCP
+
+
+class FakeMcpTokenRepository:
+    """Repositório de tokens MCP em memória (AC-076 unitário).
+
+    Implementa a superfície usada por ``McpTokenService``; mutações
+    seguem o contrato do repositório real (``McpToken`` frozen +
+    ``object.__setattr__`` para a revogação, como ``FakeActivityRepository``).
+    """
+
+    def __init__(self) -> None:
+        self.rows: list[McpToken] = []
+
+    async def create(self, conn: object, *, label: str, token_hash: str) -> McpToken:
+        token = McpToken(
+            id=uuid4(),
+            label=label,
+            token_hash=token_hash,
+            created_at=datetime.now(UTC),
+            revoked_at=None,
+        )
+        self.rows.append(token)
+        return token
+
+    async def find_by_token_hash(self, token_hash: str) -> McpToken | None:
+        for token in self.rows:
+            if token.token_hash == token_hash:
+                return token
+        return None
+
+    async def list_page(
+        self, *, limit: int = 50, offset: int = 0
+    ) -> tuple[list[McpToken], int]:
+        items = list(self.rows)
+        return items[offset : offset + limit], len(items)
+
+    async def revoke(self, conn: object, token_id: UUID) -> bool:
+        for token in self.rows:
+            if token.id == token_id and token.revoked_at is None:
+                object.__setattr__(token, "revoked_at", datetime.now(UTC))
+                return True
+        return False
