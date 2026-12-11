@@ -5,7 +5,7 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:42Z",
+  "updatedAt": "2026-12-10T20:28:44Z",
   "artifacts": {
     "specification": "docs/domains/hanna/backup-restauracao/specification.md",
     "analysis": "docs/domains/hanna/backup-restauracao/analysis.md",
@@ -45,14 +45,19 @@
       "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-10T20:28:42Z",
+      "status": "completed",
+      "updatedAt": "2026-12-10T20:28:43Z",
       "evidence": [
-        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
-      ]
+        "docs/domains/hanna/backup-restauracao/testing-evidence.md + commits 4cbd99e..14f9940 (aprovação explícita na conversa, 2026-12-10)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "testing": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-10T20:28:44Z",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "traceability": {
       "status": "not_started"
@@ -193,6 +198,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:43Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "docs/domains/hanna/backup-restauracao/testing-evidence.md + commits 4cbd99e..14f9940 (aprovação explícita na conversa, 2026-12-10)"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:44Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
