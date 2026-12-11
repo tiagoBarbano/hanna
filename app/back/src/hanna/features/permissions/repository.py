@@ -87,6 +87,86 @@ class ToolRepository:
             total = await conn.fetchval("SELECT COUNT(*) FROM tools")
         return map_rows(rows, _row_to_tool), int(total or 0)
 
+    async def find_by_name(self, name: str) -> Tool | None:
+        """Busca ferramenta pelo ``name`` (``UNIQUE`` — V007)."""
+        async with self._pool.connection() as conn:
+            row = await conn.fetchrow(
+                f"SELECT {_TOOL_COLUMNS} FROM tools WHERE name = $1", name
+            )
+        return _row_to_tool(row)
+
+    async def find_with_origin(
+        self, conn: asyncpg.Connection, name: str
+    ) -> tuple[UUID, UUID | None] | None:
+        """Busca por nome dentro de uma transação existente.
+
+        Returns:
+            ``(tool_id, mcp_server_id)`` — ``mcp_server_id`` ``None`` para
+            ferramentas locais (pré-MCP); ``None`` se o nome não existe.
+            Usado pela importação MCP para detectar colisão de nome
+            composto entre servidores (decisão 8 do plano).
+        """
+        row = await conn.fetchrow(
+            "SELECT id, mcp_server_id FROM tools WHERE name = $1", name
+        )
+        if row is None:
+            return None
+        return (row["id"], row["mcp_server_id"])
+
+    async def create(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        name: str,
+        description: str,
+        mcp_server_id: UUID | None = None,
+        external_name: str | None = None,
+    ) -> Tool:
+        """Insere uma ferramenta na allowlist (V007 + extensão V014).
+
+        ``mcp_server_id``/``external_name`` pertencem à extensão MCP da
+        V014 (origem externa + nome ofertado pelo servidor; decisão 8 do
+        plano integracoes-mcp). O chamador é responsável pelo nome
+        composto ``<server_slug>__<tool_name>`` (``naming.py``).
+        """
+        row = await conn.fetchrow(
+            "INSERT INTO tools (name, description, mcp_server_id, external_name) "
+            f"VALUES ($1, $2, $3, $4) RETURNING {_TOOL_COLUMNS}",
+            name,
+            description,
+            mcp_server_id,
+            external_name,
+        )
+        tool = _row_to_tool(row)
+        if tool is None:  # pragma: no cover — INSERT RETURNING sempre retorna
+            raise RuntimeError("INSERT em tools não retornou linha")
+        return tool
+
+    async def update_description(
+        self, conn: asyncpg.Connection, tool_id: UUID, description: str
+    ) -> None:
+        """Atualiza a descrição (reimportação de ferramenta MCP)."""
+        await conn.execute(
+            "UPDATE tools SET description = $2 WHERE id = $1",
+            tool_id,
+            description,
+        )
+
+    async def list_mcp_tools(self, server_id: UUID) -> list[tuple[Tool, str | None]]:
+        """Lista as ferramentas importadas de um servidor MCP externo
+        (``tools.mcp_server_id`` — extensão V014; decisão 8), com o
+        ``external_name`` ofertado pelo servidor externo."""
+        async with self._pool.connection() as conn:
+            rows = await conn.fetch(
+                f"SELECT {_TOOL_COLUMNS}, external_name FROM tools "
+                "WHERE mcp_server_id = $1 ORDER BY name",
+                server_id,
+            )
+        tools = map_rows(rows, _row_to_tool)
+        return [
+            (tool, row["external_name"]) for tool, row in zip(tools, rows, strict=True)
+        ]
+
 
 class ToolPermissionRepository:
     """Persistência de permissões por ferramenta/agente (revogável — RN-001)."""
@@ -94,22 +174,22 @@ class ToolPermissionRepository:
     def __init__(self, pool: DatabasePool) -> None:
         self._pool = pool
 
-    async def find(self, tool_id: UUID, agent_id: UUID | None) -> ToolPermission | None:
-        """Busca o grant específico (agente+tool ou global quando agent_id é None)."""
+    async def find(
+        self,
+        tool_id: UUID,
+        agent_id: UUID | None,
+        conn: asyncpg.Connection | None = None,
+    ) -> ToolPermission | None:
+        """Busca o grant específico (agente+tool ou global quando agent_id é None).
+
+        ``conn`` permite participar da transação do chamador (precedente
+        ``ToolExecutionRepository.record`` — importação MCP).
+        """
+        if conn is not None:
+            row = await _find_permission(conn, tool_id, agent_id)
+            return _row_to_permission(row)
         async with self._pool.connection() as conn:
-            if agent_id is None:
-                row = await conn.fetchrow(
-                    f"SELECT {_PERMISSION_COLUMNS} FROM tool_permissions "
-                    "WHERE tool_id = $1 AND agent_id IS NULL",
-                    tool_id,
-                )
-            else:
-                row = await conn.fetchrow(
-                    f"SELECT {_PERMISSION_COLUMNS} FROM tool_permissions "
-                    "WHERE tool_id = $1 AND agent_id = $2",
-                    tool_id,
-                    agent_id,
-                )
+            row = await _find_permission(conn, tool_id, agent_id)
         return _row_to_permission(row)
 
     async def list_for_tool(self, tool_id: UUID) -> list[ToolPermission]:
@@ -123,46 +203,26 @@ class ToolPermissionRepository:
         return map_rows(rows, _row_to_permission)
 
     async def upsert(
-        self, tool_id: UUID, agent_id: UUID | None, permission: PermissionLevel
+        self,
+        tool_id: UUID,
+        agent_id: UUID | None,
+        permission: PermissionLevel,
+        conn: asyncpg.Connection | None = None,
     ) -> ToolPermission:
         """Cria ou atualiza o grant (chave natural tool_id+agent_id).
+
+        ``conn`` permite participar da transação do chamador; sem ele,
+        abre a própria transação.
 
         Raises:
             asyncpg.UniqueViolationError: quando não há restrição de unicidade
                 disponível no esquema (defensivo; o upsert abaixo é atômico).
         """
-        async with self._pool.transaction() as conn:
-            if agent_id is None:
-                existing = await conn.fetchrow(
-                    "SELECT id FROM tool_permissions "
-                    "WHERE tool_id = $1 AND agent_id IS NULL FOR UPDATE",
-                    tool_id,
-                )
-            else:
-                existing = await conn.fetchrow(
-                    "SELECT id FROM tool_permissions "
-                    "WHERE tool_id = $1 AND agent_id = $2 FOR UPDATE",
-                    tool_id,
-                    agent_id,
-                )
-            if existing is not None:
-                row = await conn.fetchrow(
-                    "UPDATE tool_permissions SET permission = $3 "
-                    "WHERE id = $1 "
-                    f"RETURNING {_PERMISSION_COLUMNS}",
-                    existing["id"],
-                    tool_id,
-                    permission,
-                )
-            else:
-                row = await conn.fetchrow(
-                    "INSERT INTO tool_permissions (tool_id, agent_id, permission) "
-                    "VALUES ($1, $2, $3) "
-                    f"RETURNING {_PERMISSION_COLUMNS}",
-                    tool_id,
-                    agent_id,
-                    permission,
-                )
+        if conn is not None:
+            row = await _upsert_permission(conn, tool_id, agent_id, permission)
+        else:
+            async with self._pool.transaction() as txn:
+                row = await _upsert_permission(txn, tool_id, agent_id, permission)
         result = _row_to_permission(row)
         if result is None:  # pragma: no cover — INSERT/UPDATE RETURNING sempre retorna
             raise RuntimeError("upsert em tool_permissions não retornou linha")
@@ -243,6 +303,60 @@ class ToolExecutionRepository:
                 offset,
             )
         return map_rows(rows, _row_to_execution)
+
+
+async def _find_permission(
+    conn: asyncpg.Connection,
+    tool_id: UUID,
+    agent_id: UUID | None,
+    *,
+    for_update: bool = False,
+) -> asyncpg.Record | None:
+    """Consulta o grant (agente específico ou global) numa conexão dada.
+
+    ``for_update`` mantém a trava da implementação original do upsert
+    (evita corrida entre dois upserts simultâneos do mesmo grant).
+    """
+    lock = " FOR UPDATE" if for_update else ""
+    if agent_id is None:
+        return await conn.fetchrow(
+            f"SELECT {_PERMISSION_COLUMNS} FROM tool_permissions "
+            f"WHERE tool_id = $1 AND agent_id IS NULL{lock}",
+            tool_id,
+        )
+    return await conn.fetchrow(
+        f"SELECT {_PERMISSION_COLUMNS} FROM tool_permissions "
+        f"WHERE tool_id = $1 AND agent_id = $2{lock}",
+        tool_id,
+        agent_id,
+    )
+
+
+async def _upsert_permission(
+    conn: asyncpg.Connection,
+    tool_id: UUID,
+    agent_id: UUID | None,
+    permission: PermissionLevel,
+) -> asyncpg.Record:
+    """Upsert atômico do grant numa conexão/já-em-transação dada."""
+    existing = await _find_permission(conn, tool_id, agent_id, for_update=True)
+    if existing is not None:
+        return await conn.fetchrow(
+            "UPDATE tool_permissions SET permission = $3 "
+            "WHERE id = $1 AND tool_id = $2 "
+            f"RETURNING {_PERMISSION_COLUMNS}",
+            existing["id"],
+            tool_id,
+            permission,
+        )
+    return await conn.fetchrow(
+        "INSERT INTO tool_permissions (tool_id, agent_id, permission) "
+        "VALUES ($1, $2, $3) "
+        f"RETURNING {_PERMISSION_COLUMNS}",
+        tool_id,
+        agent_id,
+        permission,
+    )
 
 
 def _row_to_tool(row: asyncpg.Record | None) -> Tool | None:

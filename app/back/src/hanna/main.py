@@ -61,6 +61,7 @@ from hanna.features.jobs.repository import JobRepository
 from hanna.features.jobs.service import JobService
 from hanna.features.mcp.repository import (
     McpServerConfigRepository,
+    McpServerRepository,
     McpTokenRepository,
 )
 from hanna.features.mcp.router import router as mcp_router
@@ -70,7 +71,12 @@ from hanna.features.mcp.server import (
     build_mcp_server,
 )
 from hanna.features.mcp.server_auth import McpBearerAuthMiddleware
-from hanna.features.mcp.service import McpServerAdminService, McpTokenService
+from hanna.features.mcp.service import (
+    McpConnectorService,
+    McpServerAdminService,
+    McpTokenService,
+)
+from hanna.features.mcp.vault import McpVault
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.router import router as memories_router
 from hanna.features.memory.service import MemoryService
@@ -331,6 +337,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     mcp_admin_service = McpServerAdminService(
         pool, mcp_config_repository, audit_repository
     )
+    # Conectores MCP externos (passo 4 — REQ-065/066): credencial no vault
+    # Fernet (fail-closed sem chave — REQ-068); importação classifica por
+    # annotation (decisão 8 do plano).
+    mcp_connector_service = McpConnectorService(
+        pool,
+        McpServerRepository(pool),
+        tools,
+        tool_permissions,
+        McpVault(settings.mcp_credential_key),
+        audit_repository,
+    )
     mcp_server = build_mcp_server(
         McpServices(
             memory=memory_service,
@@ -396,6 +413,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.inference_client = inference_client
     app.state.mcp_token_service = mcp_token_service
     app.state.mcp_admin_service = mcp_admin_service
+    app.state.mcp_connector_service = mcp_connector_service
     app.state.mcp_server_config = mcp_config_repository
     app.state.mcp_session_manager = mcp_server.session_manager
 
