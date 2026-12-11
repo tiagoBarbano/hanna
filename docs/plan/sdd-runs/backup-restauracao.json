@@ -5,12 +5,13 @@
   "title": "Backup e restauração agendados com verificação",
   "project": "hanna",
   "createdAt": "2026-12-10T20:28:30Z",
-  "updatedAt": "2026-12-10T20:28:47Z",
+  "updatedAt": "2026-12-10T20:28:50Z",
   "artifacts": {
     "specification": "docs/domains/hanna/backup-restauracao/specification.md",
     "analysis": "docs/domains/hanna/backup-restauracao/analysis.md",
     "implementationPlan": "docs/domains/hanna/backup-restauracao/implementation-plan.md",
-    "traceability": "docs/domains/hanna/backup-restauracao/traceability.md"
+    "traceability": "docs/domains/hanna/backup-restauracao/traceability.md",
+    "independentReview": "docs/domains/hanna/backup-restauracao/independent-review.md"
   },
   "stages": {
     "specification": {
@@ -69,10 +70,20 @@
       ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "approved",
+      "updatedAt": "2026-12-10T20:28:49Z",
+      "evidence": [
+        "Revisão humana dos commits 4cbd99e..9d51872 (main) confirmada na conversa em 2026-12-10; inclui correções da revisão independente (independent-review.md: A-01/B-01/B-02/B-03) e revisão local DoD; suíte 466/466, ruff/mypy limpos"
+      ],
+      "approver": "Tiago Ventura"
     },
     "deployment": {
-      "status": "not_started"
+      "status": "blocked",
+      "updatedAt": "2026-12-10T20:28:50Z",
+      "reason": "Implantacao em producao depende das specifications de minipc e benchmark (mesma dependencia registrada para digest-diario-mural); feature pronta em main (codeReview aprovado), aguardando ambiente alvo",
+      "evidence": [
+        "estado 'blocked' registrado via sdd/scripts/control.py set"
+      ]
     }
   },
   "history": [
@@ -255,6 +266,37 @@
       "evidence": [
         "docs/domains/hanna/backup-restauracao/traceability.md (matriz completa REQ-054..060/RNF-013/014/RN-026/AC-068..074/V-01..08; validador sem erro para os IDs da feature; correcoes de marcadores somente comentarios revalidadas)"
       ]
+    },
+    {
+      "at": "2026-12-10T20:28:48Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'in_progress' registrado via sdd/scripts/control.py set"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:49Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Revisão humana dos commits 4cbd99e..9d51872 (main) confirmada na conversa em 2026-12-10; inclui correções da revisão independente (independent-review.md: A-01/B-01/B-02/B-03) e revisão local DoD; suíte 466/466, ruff/mypy limpos"
+      ]
+    },
+    {
+      "at": "2026-12-10T20:28:50Z",
+      "stage": "deployment",
+      "from": "not_started",
+      "to": "blocked",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'blocked' registrado via sdd/scripts/control.py set"
+      ],
+      "reason": "Implantacao em producao depende das specifications de minipc e benchmark (mesma dependencia registrada para digest-diario-mural); feature pronta em main (codeReview aprovado), aguardando ambiente alvo"
     }
   ]
 }
