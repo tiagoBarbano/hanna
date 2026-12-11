@@ -5,7 +5,7 @@
   "title": "Integrações MCP: expor HANNA como servidor MCP e conectar a servidores MCP externos (GitHub, Jira, Figma...)",
   "project": "hanna",
   "createdAt": "2026-12-11T01:37:02Z",
-  "updatedAt": "2026-12-11T01:37:12Z",
+  "updatedAt": "2026-12-11T01:37:14Z",
   "artifacts": {
     "specification": "docs/domains/hanna/integracoes-mcp/specification.md",
     "analysis": "docs/domains/hanna/integracoes-mcp/analysis.md",
@@ -37,14 +37,21 @@
       "approver": "Tiago Ventura"
     },
     "planValidation": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-11T01:37:12Z",
+      "status": "approved",
+      "updatedAt": "2026-12-11T01:37:13Z",
       "evidence": [
-        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Aprovacao confirmada na conversa em 2026-12-11 (PO: 'Aprovado.'); inclui aceite de 'falha de conector sem notificacao in-app' (plano secao 3); artefato docs/domains/hanna/integracoes-mcp/plan-validation.md (veredito APROVADO COM RESSALVAS, nenhuma ALTA; ressalvas V-01..V-09 incorporadas ao plano na revisao de 2026-12-11, secao 0.1, commit 67af1dc)"
+      ],
+      "approver": "Tiago Ventura"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-11T01:37:14Z",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start",
+        "passo 1 concluído (2026-12-11): pins mcp>=2.3,<3 / httpx2>=2.12,<3 / cryptography>=51 no app/back/pyproject.toml (avaliação sdd-vulnerability + sdd-license-compliance — ambas APROVADO COM RESSALVAS, nenhuma bloqueante; docs/domains/hanna/integracoes-mcp/dependency-assessment.md); settings mcp_server_enabled (default false) e mcp_credential_key; migration V014 (mcp_tokens/mcp_servers/mcp_server_config + colunas mcp_server_id/external_name em tools com CASCADE); confirmações V-01/V-09 registradas no dependency-assessment.md (timeouts efetivos do cliente v2: 30s connect/write/pool + 300s read; utility in-memory: mcp.client._memory.InMemoryTransport); regressão completa 466/466 verde com as novas dependências; alembic upgrade head validado pela suíte (testcontainer); corrigido flaky pré-existente do digest (test_digest_flow.py: seed '1 hour' fora da janela entre 00:00–01:00 → now())",
+        "passo 2 concluído (2026-12-11): features/mcp — vault de credenciais Fernet fail-closed sem chave + redação <redacted> (REQ-068/RNF-015/AC-081 parcial), convenção de nomes server__tool com slug lower-ascii (REQ-066/RN-027), McpToken/McpTokenRepository/McpTokenService (segredo secrets.token_urlsafe(32) exibido 1×, hash SHA-256 only no banco, validação em tempo constante, revogação idempotente, auditoria mcp_token_created/revoked sem segredos — REQ-062/063/AC-076) + testes unitários test_mcp_vault/test_mcp_naming/test_mcp_tokens (38 verdes) + FakeMcpTokenRepository; regressão completa 504/504 verde; ruff/mypy limpos"
+      ]
     },
     "testing": {
       "status": "not_started"
@@ -168,6 +175,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:13Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao confirmada na conversa em 2026-12-11 (PO: 'Aprovado.'); inclui aceite de 'falha de conector sem notificacao in-app' (plano secao 3); artefato docs/domains/hanna/integracoes-mcp/plan-validation.md (veredito APROVADO COM RESSALVAS, nenhuma ALTA; ressalvas V-01..V-09 incorporadas ao plano na revisao de 2026-12-11, secao 0.1, commit 67af1dc)"
+      ]
+    },
+    {
+      "at": "2026-12-11T01:37:14Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
