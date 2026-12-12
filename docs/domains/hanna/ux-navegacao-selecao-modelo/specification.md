@@ -13,6 +13,9 @@
 > **Fontes:**
 > - `sources/demanda-po-2026-12-12.md` (demanda do PO + decisões de clarificação
 >   coletadas em conversa em 2026-12-12)
+> - `sources/demanda-provedores-2026-12-12.md` (expansão de escopo do PO:
+>   cadastro de provedores Copilot/Claude/ChatGPT/Qwen; decisões de
+>   clarificação coletadas em conversa em 2026-12-12)
 >
 > O status definitivo e a aprovação vivem no run SDD, não neste documento.
 > Atualize este cabecalho apenas como espelho legível para humanos.
@@ -37,8 +40,11 @@ mas o chat não os utiliza — o assistente responde sempre com a persona global
 
 O PO pediu (2026-12-12): (1) agrupar o menu por seções lógicas e (2) permitir
 selecionar agente e modelo por conversa, com possibilidade de cadastrar
-modelos. As decisões de escopo foram coletadas com o PO em clarificação na
-mesma data (ver `sources/`).
+modelos. Em sequência, pediu que pudesse **cadastrar Copilot, Claude, ChatGPT
+ou usar o Qwen "apenas configurando"** — expansão de escopo que absorve
+presets de provedores com adaptadores de protocolo (ver REQ-079/REQ-080). As
+decisões de escopo foram coletadas com o PO em clarificação na mesma data
+(ver `sources/`).
 
 Relaciona-se às specifications existentes do domínio `hanna`: o chat e a
 inferência (MVP), as propostas de ferramentas no chat (`chat-que-age`) e as
@@ -57,6 +63,10 @@ não-loopback).
   opcional e flag de padrão (default).
 - Página de gestão de modelos (`/models`) na seção "Sistema", com criação,
   listagem, edição, exclusão e marcação de padrão.
+- Presets de provedores com adaptadores de protocolo para cadastro "apenas
+  configurando": ChatGPT (OpenAI), Claude (Anthropic), GitHub Copilot e Qwen
+  (nuvem via DashScope e local via llama-server), incluindo conexão do
+  Copilot por login com GitHub (device flow).
 - Seletores de **agente** e **modelo** no cabeçalho da conversa ativa do chat,
   com seleção persistida por conversa.
 - Turnos do assistente passando a usar o modelo selecionado na conversa
@@ -75,7 +85,8 @@ não-loopback).
   endpoints não-loopback já registrado em `integracoes-mcp` permanece como
   está e vale para o registry.
 - Alterações em memória/embeddings (permanecem locais, fora do registry).
-- Novos provedores além do contrato OpenAI-compatible já suportado.
+- Provedores fora dos presets iniciais (ex.: Google Gemini, Azure OpenAI);
+  o cadastro genérico OpenAI-compatible permanece como caminho de extensão.
 
 ## 4. Atores
 
@@ -89,6 +100,8 @@ não-loopback).
 - Para seleção de modelo não-loopback: opt-in explícito de inferência
   não-loopback ativo (desvio de RN-009 registrado no run
   `integracoes-mcp`).
+- Para o preset do GitHub Copilot: conta GitHub com Copilot habilitado
+  (para o login por device flow).
 
 ## 6. Requisitos Funcionais
 
@@ -118,6 +131,16 @@ não-loopback).
 - **REQ-078** — Ao remover um modelo em uso por conversas, o sistema deve
   avisar quantas/quaies conversas serão afetadas e, após confirmação, as
   conversas afetadas devem passar a usar o modelo padrão.
+- **REQ-079** — O registry deve suportar presets de provedores com
+  adaptadores de protocolo, permitindo cadastrar modelos "apenas
+  configurando": o preset escolhe o provedor/protocolo e pré-preenche o
+  endpoint; o dono informa credenciais e o nome do modelo. Presets iniciais:
+  ChatGPT (OpenAI), Claude (API Anthropic), GitHub Copilot, Qwen nuvem
+  (DashScope, OpenAI-compatible) e Qwen local (llama-server, sem chave).
+- **REQ-080** — O GitHub Copilot deve oferecer conexão por login com GitHub
+  (device flow) iniciada na página `/models` ("Conectar com GitHub"); os
+  tokens obtidos devem ser gerenciados pelo produto com armazenamento
+  criptografado.
 
 ## 7. Requisitos Não Funcionais
 
@@ -127,6 +150,9 @@ não-loopback).
   segredos de conectores MCP.
 - **RNF-018** — Criação, edição e remoção de modelos devem ser registradas em
   auditoria sem incluir a chave de API.
+- **RNF-019** — Tokens de acesso do GitHub Copilot obtidos via device flow
+  devem ser armazenados criptografados e nunca aparecer em texto claro em
+  logs, auditoria ou respostas de API/UI (mesmo padrão de RNF-017).
 
 ## 8. Regras de Negócio
 
@@ -147,13 +173,22 @@ não-loopback).
 - **RN-035** — A persona de um agente selecionado não altera permissões,
   aprovações ou o acesso a ferramentas: as regras vigentes de permissões e
   propostas do chat continuam valendo integralmente.
+- **RN-036** — Cada adaptador de protocolo mapeia autenticação, endpoints e
+  serialização do contrato do seu provedor; provedores com camada
+  OpenAI-compatible devem reutilizar o adaptador genérico.
+- **RN-037** — Token do Copilot tem expiração controlada pelo GitHub: turnos
+  com token expirado/inválido devem falhar com erro claro orientando
+  reconectar, sem reautenticação automática silenciosa nem fallback não
+  pedido.
 
 ## 9. Fluxos
 
 ### 9.1 Fluxo principal — cadastro e seleção
 
-1. Dono acessa **Sistema → Modelos** e cadastra um modelo com endpoint e
-   chave opcional; marca como padrão (REQ-072).
+1. Dono acessa **Sistema → Modelos** e cadastra um modelo — via preset de
+   provedor ("apenas configurando": informa credenciais e nome do modelo) ou
+   cadastro genérico OpenAI-compatible — e marca como padrão (REQ-072,
+   REQ-079).
 2. Dono abre uma conversa no chat e, no cabeçalho, escolhe o agente e o
    modelo (REQ-074, REQ-076).
 3. Ao enviar mensagens, o assistente responde com o modelo e a persona
@@ -167,6 +202,9 @@ não-loopback).
   fallback para o padrão (REQ-078, RN-032).
 - Tentativa de remoção do modelo padrão com outros existentes: bloqueio com
   orientação (RN-031).
+- Cadastro do GitHub Copilot: dono clica em "Conectar com GitHub" em
+  `/models` → abre o fluxo device flow do GitHub (código + confirmação no
+  site) → produto recebe e armazena o token criptografado (REQ-080, RNF-019).
 
 ### 9.3 Fluxos de erro
 
@@ -175,12 +213,17 @@ não-loopback).
   nem fallback não pedido).
 - Cadastro/seleção de endpoint não-loopback sem opt-in: recusa com mensagem
   clara apontando a configuração exigida (RN-034).
+- Token do Copilot expirado/revogado: turno falha com erro claro orientando
+  reconectar em `/models` (RN-037).
 
 ## 10. Dados
 
-- **Modelo**: nome interno único, nome de exibição, endpoint (`base_url`),
-  chave de API opcional (armazenada criptografada, fora de logs/auditoria),
-  marcação de padrão, datas de criação/atualização.
+- **Modelo**: nome interno único, nome de exibição, protocolo/provedor
+  (genérico OpenAI-compatible ou preset: ChatGPT, Claude, Copilot, Qwen),
+  endpoint (`base_url`), chave de API opcional (armazenada criptografada,
+  fora de logs/auditoria), token OAuth do Copilot quando aplicável
+  (criptografado, com expiração — RNF-019), marcação de padrão, datas de
+  criação/atualização.
 - **Conversa**: referência opcional ao modelo selecionado e ao agente
   selecionado.
 - Invariantes: no máximo um modelo padrão (RN-030); sempre existe um modelo
@@ -201,10 +244,13 @@ agente não amplia permissões.
 ## 13. Integrações
 
 - Endpoints **OpenAI-compatible** (contrato `chat/completions` já suportado
-  pela inferência vigente): o registry permite múltiplos endpoints
-  simultâneos (ex.: servidor remoto na LAN e llama-server local), cada um com
-  chave opcional.
-- Sem novos sistemas externos além dos endpoints cadastrados pelo dono.
+  pela inferência vigente): base do adaptador genérico e dos presets de
+  ChatGPT, Qwen nuvem (DashScope) e Qwen local (llama-server).
+- **API Anthropic** (Claude): adaptador próprio de protocolo (REQ-079,
+  RN-036).
+- **GitHub Copilot**: API compatível com OpenAI autenticada por token do
+  GitHub obtido via **device flow OAuth** (REQ-080).
+- Sem outros sistemas externos além dos provedores cadastrados pelo dono.
 
 ## 14. Critérios de Aceite
 
@@ -219,6 +265,9 @@ agente não amplia permissões.
 - **AC-093** — Ao remover modelo em uso, o sistema informa as conversas afetadas e, após confirmação, essas conversas passam a usar o modelo padrão; nenhuma mensagem é perdida (REQ-078, RN-032).
 - **AC-094** — A remoção do modelo padrão é bloqueada enquanto houver outros modelos, com orientação para marcar outro como padrão (REQ-078, RN-031).
 - **AC-095** — Criação, edição e remoção de modelos aparecem na auditoria sem a chave de API (RNF-018).
+- **AC-096** — É possível cadastrar modelos a partir dos presets (ChatGPT, Claude, Copilot, Qwen) informando apenas credenciais e nome do modelo; os modelos cadastrados aparecem na seleção do chat (REQ-079).
+- **AC-097** — A conexão do GitHub Copilot via device flow completa em `/models` e o token é armazenado criptografado, sem aparecer em texto claro em logs, auditoria ou UI (REQ-080, RNF-019).
+- **AC-098** — Um turno com modelo Claude usa o adaptador Anthropic; um turno com Qwen local usa o llama-server; ChatGPT e Qwen nuvem usam o adaptador OpenAI-compatible (REQ-079, RN-036).
 
 ## 15. Impactos
 
@@ -227,9 +276,10 @@ agente não amplia permissões.
 - **Operação**: modelos deixam de depender apenas de variável de ambiente —
   passam a ser administrados pela UI; o modelo configurado por ambiente
   permanece como bootstrap/compatibilidade (ver QO-001).
-- **Segurança**: chaves de API de modelos passam a viver no banco
-  (criptografadas, padrão RNF-017); endpoints de rede exigem o opt-in já
-  registrado (RN-034).
+- **Segurança**: chaves de API de modelos e tokens OAuth do Copilot passam a
+  viver no banco (criptografados, RNF-017/RNF-019); endpoints de rede exigem
+  o opt-in já registrado (RN-034); o device flow do Copilot adiciona a conta
+  GitHub do dono como dependência externa de autenticação.
 - **Compatibilidade**: conversas existentes não têm seleção própria e passam
   a usar o modelo padrão — comportamento equivalente ao atual desde que o
   modelo padrão corresponda ao configurado hoje (QO-001).
@@ -251,6 +301,13 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
    alternativas: dentro da página de Agentes, ou inline no chat).
 6. **Remoção de modelo em uso**: fallback automático para o padrão com aviso
    (escolhida; alternativa: bloquear remoção até realocar).
+7. **Provedores** (demanda complementar de 2026-12-12): presets + adaptadores
+   de protocolo (escolhida; alternativas: só presets OpenAI-compatible, ou
+   cadastro genérico sem presets).
+8. **Autenticação do Copilot**: login por device flow no produto (escolhida;
+   alternativas: colar token manualmente, ou deixar Copilot fora do escopo).
+9. **Qwen**: local (llama-server) + nuvem (DashScope) (escolhida;
+   alternativas: só local ou só nuvem).
 
 ## 17. Riscos, Limites e Mitigações Funcionais
 
@@ -265,6 +322,9 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
   escolhidos.
 - **Limite de escopo**: parâmetros finos de modelo (temperatura etc.) e
   seleção por mensagem ficam fora (seção 3.2).
+- **Tokens do Copilot**: expiração controlada pelo GitHub; turnos com token
+  expirado falham com erro claro orientando reconectar (RN-037); o dono é
+  responsável por reconectar quando necessário.
 
 ## 18. Questões em Aberto
 
@@ -290,6 +350,9 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
 | AC-093 | REQ-078, RN-032 | `pendente` | `pendente` |
 | AC-094 | RN-031 | `pendente` | `pendente` |
 | AC-095 | RNF-018 | `pendente` | `pendente` |
+| AC-096 | REQ-079 | `pendente` | `pendente` |
+| AC-097 | REQ-080, RNF-019 | `pendente` | `pendente` |
+| AC-098 | REQ-079, RN-036 | `pendente` | `pendente` |
 
 ## 20. Histórico
 
@@ -297,3 +360,4 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
 |------|-----------|-------|
 | 2026-12-12 | Criação do rascunho a partir da demanda do PO em conversa + decisões de clarificação (`sources/demanda-po-2026-12-12.md`) | Agente SDD (PRD Writer) |
 | 2026-12-12 | QO-001 e QO-002 resolvidas conforme o sugerido no documento; aprovação funcional da specification confirmada pelo PO em conversa com o agente | Tiago Ventura (PO) |
+| 2026-12-12 | Revisão por expansão de escopo (demanda complementar do PO): presets+adaptadores de provedores, Copilot via device flow, Qwen local+nuvem — REQ-079/080, RNF-019, RN-036/037, AC-096..098 | Agente SDD (PRD Writer) |

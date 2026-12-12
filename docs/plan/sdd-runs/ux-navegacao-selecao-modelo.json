@@ -5,21 +5,27 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:31:05Z",
+  "updatedAt": "2026-12-12T19:45:02Z",
   "artifacts": {
-    "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md"
+    "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
+    "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md"
   },
   "stages": {
     "specification": {
-      "status": "approved",
-      "updatedAt": "2026-12-12T19:31:05Z",
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-12T19:45:02Z",
+      "reason": "Expansao de escopo pedida pelo PO em 2026-12-12 (sources/demanda-provedores-2026-12-12.md): presets+adaptadores de provedores (ChatGPT/OpenAI, Claude/Anthropic, GitHub Copilot via device flow, Qwen local+nuvem)",
       "evidence": [
-        "Aprovacao funcional confirmada pelo PO na conversa com o agente em 2026-12-12; spec: docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md"
-      ],
-      "approver": "Tiago Ventura (PO)"
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "analysis": {
-      "status": "not_started"
+      "status": "not_started",
+      "updatedAt": "2026-12-12T19:45:00Z",
+      "reason": "Invalidada por reabertura em ordem reversa (expansao de escopo da specification); novo aditivo sera produzido apos reaprovacao da spec",
+      "evidence": [
+        "Invalidacao manual registrada pelo agente por limitacao do control.py; ver historia append-only"
+      ]
     },
     "implementationPlan": {
       "status": "not_started"
@@ -72,6 +78,79 @@
       "actor": "agente-sdd",
       "evidence": [
         "Aprovacao funcional confirmada pelo PO na conversa com o agente em 2026-12-12; spec: docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:31:06Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:31:07Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:31:08Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao confirmada pelo PO na conversa com o agente em 2026-12-12; analysis: docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:31:09Z",
+      "stage": "analysis",
+      "from": "approved",
+      "to": "changes_requested",
+      "actor": "agente-sdd",
+      "evidence": [
+        "estado 'changes_requested' registrado via sdd/scripts/control.py set"
+      ],
+      "reason": "Invalidada pela expansao de escopo da specification (provedores Copilot/Claude/ChatGPT/Qwen); requer aditivo apos reprovacao da spec"
+    },
+    {
+      "at": "2026-12-12T19:45:00Z",
+      "stage": "analysis",
+      "from": "changes_requested",
+      "to": "not_started",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Reabertura em ordem reversa por invalidacao (governance: evidencia invalidada por retrabalho); ajuste manual por limitacao de transicao do control.py"
+      ],
+      "reason": "Expansao de escopo da specification invalida a analise vigente; aditivo necessario"
+    },
+    {
+      "at": "2026-12-12T19:45:01Z",
+      "stage": "specification",
+      "from": "approved",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Reabertura para absorver expansao de escopo pedida pelo PO em 2026-12-12; fonte: docs/domains/hanna/ux-navegacao-selecao-modelo/sources/demanda-provedores-2026-12-12.md"
+      ],
+      "reason": "PO pediu cadastro de provedores (Copilot, Claude, ChatGPT, Qwen) apenas configurando; decisions coletadas: presets+adaptadores, Copilot via device flow, Qwen local+nuvem"
+    },
+    {
+      "at": "2026-12-12T19:45:02Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
