@@ -371,9 +371,43 @@ verde; backend pytest + testcontainers; e2e Playwright por feature em
 | E2E do device flow (depende de conta GitHub externa): lógica completa cobrada em integração com transport mock do GitHub; e2e cobre o gating da UI (opt-in desligado → mensagem clara) e o fluxo de início até exibição de código/URI | Responsável técnico (plano) | `resolvida` — neste plano (§6) |
 | Transparência (análise §7): "13 itens" do contexto da spec é imprecisão — a enumeração normativa do REQ-071 (11 existentes + Modelos) governa; Gemini/Azure seguem fora de escopo, cadastro genérico como extensão | Tiago Ventura (PO) | `resolvida` — sem impacto no desenho (§1.1, §2) |
 
+## 9. Retificações Pós-Validação (2026-12-12)
+
+Retificações derivadas da validação independente do plano
+(`reviews/ux-navegacao-selecao-modelo-plan-validation.md`, veredicto
+aprovado com ressalvas; achados QA-001..006):
+
+- **QA-001 (RN-037 no Copilot):** o mapeamento RN-037 passa a valer para o
+  adaptador **genérico OpenAI-compatible** também, não só o Anthropic:
+  respostas 401/403 de endpoints com token GitHub (Copilot) — e de qualquer
+  endpoint compatível — viram `token_invalid` com mensagem clara
+  orientando reconectar em `/models`, sem vazar corpo/tokens do provedor.
+  Testes dedicados: unit do adaptador genérico (401/403 → `token_invalid`) e
+  de integração do turno Copilot com token expirado.
+- **QA-002 (estado pendente do device flow):** o grant pendente
+  (`device_code`, `interval`, `expires_at`) vive **em memória** no backend,
+  um pendente por vez; expiração natural do device flow ou restart da API
+  invalida o pendente — o usuário reinicia o fluxo com mensagem clara
+  ("conexão reiniciada"). Nada sensível é persistido antes da conclusão.
+- **QA-003 (vinculação do token GitHub):** o token é vinculado à **linha de
+  modelo** em `inference_models` (coluna de token criptografada). O fluxo
+  "Conectar com GitHub" só existe a partir de um modelo de protocolo
+  `copilot` já cadastrado; múltiplos modelos Copilot podem existir
+  (cada um com seu próprio token, potencialmente da mesma conta GitHub).
+  Nenhuma conexão ocorre antes do cadastro do modelo.
+- **QA-004 (seed sem chave):** o seed do modelo de ambiente (QO-001) não
+  exige `HANNA_MODELS_CREDENTIAL_KEY` — modelos sem chave não usam o vault;
+  a chave dedicada só é obrigatória ao cadastrar/editar modelo com chave ou
+  token.
+- **QA-005 (REQ-073 na UI):** a listagem de `/models` exibe a contagem de
+  conversas por modelo (campo de retorno da API já previsto no marco 3).
+- **QA-006 (e2e do menu):** coberto por teste e2e dedicado do shell
+  (seções visíveis e itens por seção) em `app/front/tests/e2e/`.
+
 ## Histórico
 
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-12 | Criação do plano a partir da specification aprovada (REQ-071..080, RNF-017..019, RN-030..037, AC-085..098), da analysis (mapa de impactos e alternativas §6) e das fontes `sources/demanda-po-2026-12-12.md` e `sources/demanda-provedores-2026-12-12.md`; decisões técnicas da §8 registradas; questão do app OAuth GitHub aberta para confirmação do PO no gate | Agente SDD (Implementation) |
 | 2026-12-12 | Questão do app OAuth GitHub resolvida: proposta confirmada pelo PO na conversa de 2026-12-12 | Tiago Ventura (PO) |
+| 2026-12-12 | Retificações pós-validação (§9): RN-037 no adaptador genérico (QA-001), estado pendente do device flow em memória (QA-002), token vinculado à linha de modelo (QA-003), seed sem chave (QA-004), contagem de conversas na UI (QA-005), e2e do menu (QA-006) | Agente SDD (Implementation) |

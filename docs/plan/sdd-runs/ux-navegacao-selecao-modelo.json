@@ -5,7 +5,7 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:45:09Z",
+  "updatedAt": "2026-12-12T19:45:11Z",
   "artifacts": {
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
     "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md",
@@ -39,7 +39,11 @@
       "approver": "Tiago Ventura (PO)"
     },
     "planValidation": {
-      "status": "not_started"
+      "status": "awaiting_approval",
+      "updatedAt": "2026-12-12T19:45:11Z",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
     },
     "implementation": {
       "status": "not_started"
@@ -229,6 +233,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "Plano aprovado pelo PO na conversa com o agente em 2026-12-12 ('Plano aprovado'); questao do app OAuth GitHub confirmada; plano: docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:10Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:11Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
       ]
     }
   ]
