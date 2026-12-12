@@ -20,6 +20,7 @@ descarte.
 
 # SDD: REQ-040, REQ-041, REQ-044, REQ-045, RN-022, RN-023, AC-058
 # SDD: REQ-067, RN-027, AC-080 (integracoes-mcp — decisão 6)
+# SDD: REQ-075, RN-033 (detecção usa o modelo da conversa — RN-033)
 import json
 import re
 from collections.abc import Sequence
@@ -44,6 +45,7 @@ from hanna.features.mcp.runner import EXTERNAL_TOOL_CALL_JOB
 from hanna.features.permissions.repository import McpToolInfo, ToolRepository
 from hanna.features.permissions.service import PermissionGuard, ToolAction
 from hanna.inference.client import InferenceClient, InferenceError
+from hanna.inference.factory import ConversationModelResolver
 from hanna.integrations.ssrf import SsrfValidationError, normalize_url
 from hanna.shared.exceptions import ApprovalRequiredError, PermissionDeniedError
 from hanna.shared.logging import get_logger
@@ -605,6 +607,7 @@ class ProposalDetector:
         jobs: JobService | None = None,
         tools: ToolRepository | None = None,
         permission_guard: PermissionGuard | None = None,
+        model_resolver: ConversationModelResolver | None = None,
     ) -> None:
         self._messages = messages
         self._conversations = conversations
@@ -621,6 +624,19 @@ class ProposalDetector:
         # catálogo não aparece no prompt.
         self._tools = tools
         self._permission_guard = permission_guard
+        # RN-033: o modelo da conversa alimenta a detecção (fallback ao
+        # padrão — REQ-075); ausente, mantém o cliente de ambiente.
+        self._model_resolver = model_resolver
+
+    async def _resolve_client(
+        self, conversation_id: UUID
+    ) -> InferenceClient:
+        """Cliente do modelo da conversa (RN-033) ou o de ambiente."""
+        if self._model_resolver is not None:
+            return await self._model_resolver.client_for_conversation(
+                conversation_id
+            )
+        return self._inference
 
     async def run(self, payload: dict[str, Any]) -> None:
         """Executa a detecção de propostas de um turno."""
@@ -666,8 +682,9 @@ class ProposalDetector:
             stream_kwargs["response_format"] = _external_detection_schema(
                 [item.tool.name for item in external_tools]
             )
+        client = await self._resolve_client(conversation_id)
         try:
-            async for chunk in self._inference.stream(prompt, **stream_kwargs):
+            async for chunk in client.stream(prompt, **stream_kwargs):
                 if chunk.text is not None:
                     chunks.append(chunk.text)
         except InferenceError:
@@ -679,7 +696,7 @@ class ProposalDetector:
                 reason="response_format json_schema rejeitado pelo servidor",
             )
             chunks = []
-            async for chunk in self._inference.stream(
+            async for chunk in client.stream(
                 prompt, temperature=0.0
             ):
                 if chunk.text is not None:
@@ -711,6 +728,7 @@ class ProposalDetector:
                     user_content=user_content,
                     assistant_content=assistant.content,
                     external_tools=external_tools,
+                    client=client,
                 )
                 if repaired:
                     # O reparo substitui o descarte pelo nome correto
@@ -785,6 +803,7 @@ class ProposalDetector:
         user_content: str,
         assistant_content: str,
         external_tools: Sequence[McpToolInfo],
+        client: InferenceClient,
     ) -> list[ProposalDraft]:
         """Segunda inferência com escolha restrita no catálogo real.
 
@@ -829,7 +848,7 @@ class ProposalDetector:
             },
         ]
         chunks: list[str] = []
-        async for chunk in self._inference.stream(prompt, temperature=0.0):
+        async for chunk in client.stream(prompt, temperature=0.0):
             if chunk.text is not None:
                 chunks.append(chunk.text)
         raw = "".join(chunks)

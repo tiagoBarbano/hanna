@@ -19,12 +19,14 @@ Garantias:
 """
 
 # SDD: REQ-045, REQ-046, REQ-047, REQ-048, RN-024, RN-025, AC-060..062
+# SDD: REQ-075, RN-033 (consulta usa o modelo da conversa — RN-033)
 from typing import Any
 from uuid import UUID
 
 from hanna.features.activities.service import ActivityService
 from hanna.features.conversations.service import ConversationService
 from hanna.inference.client import InferenceClient
+from hanna.inference.factory import ConversationModelResolver
 from hanna.integrations.content_guard import stringify_external, wrap_external_content
 from hanna.integrations.external import (
     SITE_PROVIDER,
@@ -78,11 +80,15 @@ class ConsultRunner:
         inference: InferenceClient,
         activities: ActivityService,
         gateway: ExternalDataGateway,
+        model_resolver: ConversationModelResolver | None = None,
     ) -> None:
         self._conversations = conversations
         self._inference = inference
         self._activities = activities
         self._gateway = gateway
+        # RN-033: o modelo da conversa alimenta a consulta (fallback ao
+        # padrão — REQ-075); ausente, mantém o cliente de ambiente.
+        self._model_resolver = model_resolver
 
     async def run(self, payload: dict[str, Any]) -> None:
         """Executa uma consulta aprovada no chat."""
@@ -140,7 +146,8 @@ class ConsultRunner:
             return
 
         try:
-            answer = await self._generate_answer(question, results)
+            client = await self._resolve_client(conversation_id)
+            answer = await self._generate_answer(question, results, client)
         except Exception:
             # Inferência local indisponível: falha a atividade (sem deixar
             # EM_ANDAMENTO pendurada) e avisa no chat (R-02 da revisão).
@@ -192,8 +199,21 @@ class ConsultRunner:
         result = await self._gateway.fetch_approved_url(url)
         return url, stringify_external(result.payload)
 
+    async def _resolve_client(
+        self, conversation_id: UUID
+    ) -> InferenceClient:
+        """Cliente do modelo da conversa (RN-033) ou o de ambiente."""
+        if self._model_resolver is not None:
+            return await self._model_resolver.client_for_conversation(
+                conversation_id
+            )
+        return self._inference
+
     async def _generate_answer(
-        self, question: str, results: list[tuple[str, str]]
+        self,
+        question: str,
+        results: list[tuple[str, str]],
+        client: InferenceClient,
     ) -> str:
         """Prompt com a pergunta + conteúdo entre delimitadores → resposta."""
         blocks = [
@@ -211,7 +231,7 @@ class ConsultRunner:
             {"role": "system", "content": _SYSTEM_PROMPT},
             {"role": "user", "content": prompt},
         ]
-        answer = await self._inference.complete(messages)
+        answer = await client.complete(messages)
         return answer.strip() or (
             "Consultei as fontes, mas não consegui gerar uma resposta útil "
             "com o conteúdo obtido."

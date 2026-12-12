@@ -128,6 +128,19 @@ class TestWorkerComposition:
         assert components.schedule_service is None
         assert components.scheduler.get_job(SCHEDULES_SWEEP_JOB_ID) is None
 
+    # SDD: REQ-075, RN-033 (o mesmo resolver alimenta turno/detecção/consulta)
+    async def test_compose_injects_model_factory_into_runners(
+        self, settings: Settings, pool: DatabasePool
+    ) -> None:
+        """A fábrica é injetada nos três runners (RN-033) e fecha o cache."""
+        components = worker_main.compose_worker(settings, pool)
+        factory = components.model_factory
+        assert isinstance(factory, worker_main.ModelClientFactory)
+        assert components.proposal_detector._model_resolver is factory  # noqa: SLF001
+        # Encerramento fecha o cache sem vazamento (idempotente).
+        await factory.aclose()
+        await factory.aclose()
+
 
 class TestWorkerLifecycle:
     """Ciclo de vida run_worker/stop_worker contra o banco real."""

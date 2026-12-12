@@ -85,6 +85,7 @@ from hanna.features.tasks.service import (
 )
 from hanna.inference.client import InferenceClient
 from hanna.inference.embeddings import LocalEmbeddingClient
+from hanna.inference.factory import ModelClientFactory
 from hanna.integrations.external import (
     ExternalDataGateway,
     ExternalDataPolicy,
@@ -134,6 +135,7 @@ class WorkerComponents:
     memory_service: MemoryService
     conversation_service: ConversationService
     inference_client: InferenceClient
+    model_factory: ModelClientFactory
     schedule_service: ScheduleService | None
     proposal_detector: ProposalDetector
     proposal_executor: ProposalExecutor
@@ -203,12 +205,32 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         api_key=settings.inference_api_key,
         allow_non_loopback=settings.inference_allow_non_loopback,
     )
+    # Fábrica de clientes por modelo do registry (RN-033): o turno, a
+    # detecção de propostas e a consulta resolvem o modelo da conversa
+    # (fallback ao padrão — REQ-075). O adaptador é escolhido pelo
+    # protocolo do modelo (RN-036); o cliente fica em cache LRU e é
+    # fechado no shutdown (sem vazamento de fd).
+    # SDD: REQ-075, REQ-079, RN-033, RN-036, AC-089, AC-090
+    model_factory = ModelClientFactory(
+        pool,
+        vault=SecretVault(
+            settings.models_credential_key,
+            env_var="HANNA_MODELS_CREDENTIAL_KEY",
+            label="credencial do modelo",
+        ),
+        allow_non_loopback=settings.inference_allow_non_loopback,
+        timeout_seconds=settings.inference_timeout_seconds,
+        connect_timeout_seconds=settings.inference_connect_timeout_seconds,
+        max_retries=settings.inference_max_retries,
+        max_tokens=settings.inference_max_tokens,
+    )
     turn_runner = AssistantTurnRunner(
         pool,
         conversation_service,
         inference_client,
         activity_service,
         job_service=job_service,
+        model_resolver=model_factory,
     )
     agent_runner = AgentRunRunner(
         pool,
@@ -331,6 +353,8 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         # classificação via PermissionGuard na proposta.
         tools=tools_repository,
         permission_guard=permission_guard,
+        # RN-033: detecção usa o modelo da conversa (fallback padrão).
+        model_resolver=model_factory,
     )
     proposal_executor = ProposalExecutor(
         pool=pool,
@@ -352,6 +376,8 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         inference=inference_client,
         activities=activity_service,
         gateway=external_fetch_gateway,
+        # RN-033: consulta usa o modelo da conversa (fallback padrão).
+        model_resolver=model_factory,
     )
 
     # Digest diário no mural (digest-diario-mural — REQ-051): regenera o
@@ -438,6 +464,7 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         memory_service=memory_service,
         conversation_service=conversation_service,
         inference_client=inference_client,
+        model_factory=model_factory,
         schedule_service=(schedule_service if settings.schedules_enabled else None),
         proposal_detector=proposal_detector,
         proposal_executor=proposal_executor,
@@ -490,13 +517,16 @@ async def run_worker(
 async def stop_worker(
     components: WorkerComponents, poller_task: asyncio.Task[None]
 ) -> None:
-    """Encerramento gracioso: scheduler, poller e cliente de inferência."""
+    """Encerramento gracioso: scheduler, poller e clientes de inferência."""
     components.scheduler.shutdown(wait=False)
     components.poller.stop()
     if not poller_task.done():
         poller_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await poller_task
+    # Fecha o cache LRU da fábrica (RN-033 — sem vazamento de fd) e o
+    # cliente de ambiente.
+    await components.model_factory.aclose()
     await components.inference_client.aclose()
 
 

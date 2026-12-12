@@ -12,6 +12,7 @@ com guarda de idempotência (reexecução de job não duplica mensagem).
 
 # SDD: REQ-002, REQ-003, REQ-004, RN-009, AC-002, AC-003, AC-004
 # SDD: REQ-040, RN-023 (enfileiramento da detecção de propostas — chat-que-age)
+# SDD: REQ-075, RN-033 (modelo da conversa via resolver — fallback padrão)
 import asyncio
 import json
 import time
@@ -37,6 +38,7 @@ from hanna.inference.client import (
     InferenceError,
     InferenceUsage,
 )
+from hanna.inference.factory import ConversationModelResolver
 from hanna.shared.db import DatabasePool
 from hanna.shared.exceptions import NotFoundError
 from hanna.shared.logging import get_logger
@@ -137,12 +139,27 @@ class AssistantTurnRunner:
         inference: InferenceClient,
         activity_service: ActivityService,
         job_service: JobService | None = None,
+        model_resolver: ConversationModelResolver | None = None,
     ) -> None:
         self._pool = pool
         self._conversations = conversations
         self._inference = inference
         self._activities = activity_service
         self._jobs = job_service
+        # RN-033: quando presente, o modelo da conversa é resolvido por
+        # turno (fallback ao padrão — REQ-075); ausente, mantém o cliente
+        # de ambiente (composição sem registry).
+        self._model_resolver = model_resolver
+
+    async def _resolve_client(
+        self, conversation_id: UUID
+    ) -> InferenceClient:
+        """Cliente do modelo da conversa (RN-033) ou o de ambiente."""
+        if self._model_resolver is not None:
+            return await self._model_resolver.client_for_conversation(
+                conversation_id
+            )
+        return self._inference
 
     async def _with_integration_note(
         self, prompt: list[dict[str, str]]
@@ -199,7 +216,8 @@ class AssistantTurnRunner:
         ttft_seconds: float | None = None
         chunks: list[str] = []
         usage: InferenceUsage | None = None
-        async for chunk in self._inference.stream(prompt):
+        client = await self._resolve_client(conversation_id)
+        async for chunk in client.stream(prompt):
             if chunk.usage is not None:
                 usage = chunk.usage
                 continue

@@ -16,7 +16,8 @@ Regras do domínio:
   vigente (``validate_loopback_url`` + ``HANNA_INFERENCE_ALLOW_NON_LOOPBACK``);
 - auditoria sem segredo (RNF-018/019 — padrão ``mcp/service.py``);
 - QO-002: teste de conexão com chamada mínima de geração
-  (``max_tokens=1``) pelo caminho OpenAI-compatible vigente, auditado.
+  (``max_tokens=1``) pelo adaptador resolvido do protocolo (RN-036),
+  auditado.
 """
 
 # SDD: REQ-072, REQ-073, REQ-078, REQ-079, RN-030, RN-031, RN-032, RN-034
@@ -44,6 +45,7 @@ from hanna.inference.client import (
     NonLoopbackEndpointError,
     validate_loopback_url,
 )
+from hanna.inference.factory import adapter_for_protocol
 from hanna.shared.db import DatabasePool
 from hanna.shared.exceptions import ConflictError, DomainError, NotFoundError
 from hanna.shared.logging import get_logger
@@ -375,9 +377,10 @@ class ModelsService:
     async def test_connection(self, model_id: UUID) -> tuple[bool, str, int | None]:
         """Teste de conexão (QO-002): chamada mínima de geração auditada.
 
-        Faz uma geração ``max_tokens=1`` pelo caminho OpenAI-compatible
-        vigente (mesma superfície do uso real — decisão QO-002(a)), com o
-        resultado auditado **sem segredo** (RNF-017/018).
+        Faz uma geração ``max_tokens=1`` pelo adaptador resolvido do
+        protocolo do modelo (RN-036 — mesma superfície do uso real,
+        decisão QO-002(a)), com o resultado auditado **sem segredo**
+        (RNF-017/018).
 
         Returns:
             ``(ok, detalhe, latência_ms)`` — falhas viram ``ok=False`` com
@@ -393,6 +396,7 @@ class ModelsService:
                 model.base_url,
                 model=model.name,
                 api_key=api_key,
+                adapter=adapter_for_protocol(model.protocol),
                 timeout_seconds=15.0,
                 connect_timeout_seconds=5.0,
                 max_retries=0,
