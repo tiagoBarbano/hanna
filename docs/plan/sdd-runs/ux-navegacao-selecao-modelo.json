@@ -5,26 +5,27 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:45:02Z",
+  "updatedAt": "2026-12-12T19:45:04Z",
   "artifacts": {
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
     "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md"
   },
   "stages": {
     "specification": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-12T19:45:02Z",
+      "status": "approved",
+      "updatedAt": "2026-12-12T19:45:03Z",
       "reason": "Expansao de escopo pedida pelo PO em 2026-12-12 (sources/demanda-provedores-2026-12-12.md): presets+adaptadores de provedores (ChatGPT/OpenAI, Claude/Anthropic, GitHub Copilot via device flow, Qwen local+nuvem)",
       "evidence": [
-        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Reaprovacao da specification revisada confirmada pelo PO na conversa com o agente em 2026-12-12; spec: docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md (rev. expansao de escopo REQ-079/080)"
+      ],
+      "approver": "Tiago Ventura (PO)"
     },
     "analysis": {
-      "status": "not_started",
-      "updatedAt": "2026-12-12T19:45:00Z",
+      "status": "in_progress",
+      "updatedAt": "2026-12-12T19:45:04Z",
       "reason": "Invalidada por reabertura em ordem reversa (expansao de escopo da specification); novo aditivo sera produzido apos reaprovacao da spec",
       "evidence": [
-        "Invalidacao manual registrada pelo agente por limitacao do control.py; ver historia append-only"
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
       ]
     },
     "implementationPlan": {
@@ -151,6 +152,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:03Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Reaprovacao da specification revisada confirmada pelo PO na conversa com o agente em 2026-12-12; spec: docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md (rev. expansao de escopo REQ-079/080)"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:04Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
