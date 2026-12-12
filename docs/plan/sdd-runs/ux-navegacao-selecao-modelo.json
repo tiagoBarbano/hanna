@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "ux-navegacao-selecao-modelo",
+  "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
+  "project": "hanna",
+  "createdAt": "2026-12-12T19:31:03Z",
+  "updatedAt": "2026-12-12T19:31:05Z",
+  "artifacts": {
+    "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "approved",
+      "updatedAt": "2026-12-12T19:31:05Z",
+      "evidence": [
+        "Aprovacao funcional confirmada pelo PO na conversa com o agente em 2026-12-12; spec: docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md"
+      ],
+      "approver": "Tiago Ventura (PO)"
+    },
+    "analysis": {
+      "status": "not_started"
+    },
+    "implementationPlan": {
+      "status": "not_started"
+    },
+    "planValidation": {
+      "status": "not_started"
+    },
+    "implementation": {
+      "status": "not_started"
+    },
+    "testing": {
+      "status": "not_started"
+    },
+    "traceability": {
+      "status": "not_started"
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-12T19:31:03Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Demanda do PO em conversa (2026-12-12): (1) organizar menu por seções lógicas (ex.: dashboard, chat, MCP, settings); (2) na página do chat permitir selecionar agente e modelo cadastrado — hoje o modelo é fixo via env (HANNA_INFERENCE_MODEL); PO questiona a possibilidade de cadastro de modelos"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:31:04Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:31:05Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao funcional confirmada pelo PO na conversa com o agente em 2026-12-12; spec: docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md"
+      ]
+    }
+  ]
+}
