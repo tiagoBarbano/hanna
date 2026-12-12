@@ -7,6 +7,13 @@
 > A Analysis mapeia a specification aprovada contra o sistema existente.
 > Não duplica, não altera e não cria requisitos. Separe fatos observados
 > de interpretações.
+>
+> **Aditivo (2026-12-12):** a specification foi revisada e reaprovada pelo PO
+> com expansão de escopo — presets de provedores com adaptadores de protocolo
+> (REQ-079), GitHub Copilot via device flow (REQ-080), RNF-019, RN-036/037 e
+> AC-096..098 (fonte: `sources/demanda-provedores-2026-12-12.md`). Os
+> impactos desse novo escopo estão integrados às seções abaixo e marcados
+> com **(aditivo)**.
 
 ---
 
@@ -15,17 +22,21 @@
 Specification aprovada (gate registrado no run; confirmação do PO em
 2026-12-12 — spec §20). Critérios mapeados nesta análise:
 
-- **REQ-071..REQ-078** (requisitos funcionais);
-- **RNF-017, RNF-018** (chave de API sem texto claro; auditoria sem segredo);
-- **RN-030..RN-035** (regras de negócio: padrão único, sempre há padrão,
+- **REQ-071..REQ-080** (requisitos funcionais; REQ-079/080 são do aditivo
+  de provedores);
+- **RNF-017, RNF-018, RNF-019** (chave de API sem texto claro; auditoria sem
+  segredo; tokens OAuth do Copilot criptografados e nunca em texto claro);
+- **RN-030..RN-037** (regras de negócio: padrão único, sempre há padrão,
   fallback na remoção, modelo vale também para inferência auxiliar, restrição
-  loopback, persona não amplia permissões);
-- **AC-085..AC-095** (critérios de aceite);
+  loopback, persona não amplia permissões, adaptadores mapeiam autenticação/
+  endpoint/serialização, token expirado falha com erro claro);
+- **AC-085..AC-098** (critérios de aceite; AC-096..098 são do aditivo);
 - Questões em aberto resolvidas: **QO-001** (modelo de ambiente semear o
   registry) e **QO-002** (teste de conexão na página `/models`).
 
 Fontes: `sources/demanda-po-2026-12-12.md` (demanda + decisões de
-clarificação do PO).
+clarificação do PO) e `sources/demanda-provedores-2026-12-12.md` (expansão
+de escopo do PO — aditivo de provedores).
 
 ## 2. Mapa de Impactos
 
@@ -56,6 +67,15 @@ clarificação do PO).
 | RN-034, AC-088 | `app/back/src/hanna/inference/client.py` (reuso de `validate_loopback_url`/`allow_non_loopback`) no cadastro/seleção | reuso |
 | QO-001 | Seed do registry a partir de `HANNA_INFERENCE_*` (bootstrap/compatibilidade) | novo |
 | QO-002 | Endpoint de "testar conexão" do registry (padrão `McpConnectorService.test_connection`) | novo |
+| REQ-079, AC-096 | `(aditivo)` Registry: campo de protocolo/provedor no modelo + catálogo de presets (ChatGPT, Claude, Copilot, Qwen nuvem, Qwen local) — migration V015 + feature `models/` | alterado/novo |
+| REQ-079, RN-036/AC-098 | `(aditivo)` `app/back/src/hanna/inference/client.py` — extração do contrato OpenAI atual em adaptador genérico + adaptador Anthropic (autenticação/endpoint/serialização por contrato) | alterado |
+| REQ-079, RN-036/AC-098 | `(aditivo)` Resolução de cliente por conversa passa a depender também do protocolo (chave de cache modelo+adaptador) — `chat/service.py`, `chat/proposals.py`, `chat/consult_runner.py` | alterado |
+| REQ-080, AC-097 | `(aditivo)` Device flow GitHub: endpoints de backend para iniciar/consultar grant (nova feature `models/` ou submódulo de autenticação) + UI "Conectar com GitHub" em `/models` | novo |
+| RNF-019, AC-097 | `(aditivo)` Armazenamento criptografado dos tokens OAuth (padrão vault Fernet; coluna de token + expiração em V015); redação em logs/erros | novo |
+| RN-037 | `(aditivo)` Turno com token expirado/inválido: erro claro orientando reconectar (mapeamento de erro do adaptador → UI), sem reautenticação silenciosa | novo |
+| RNF-018/019, AC-095/097 | `(aditivo)` Auditoria dos eventos de conexão/token sem segredo (padrão `mcp/service.py`) | novo |
+| QO-001 + REQ-079 | `(aditivo)` Seed do modelo de ambiente: linha semeada precisa carregar protocolo compatível com o comportamento atual (genérico OpenAI-compatible/llama-server) | alterado |
+| RN-034 + REQ-079 | `(aditivo)` Presets apontam para endpoints de rede (api.openai.com, api.anthropic.com, api.githubcopilot.com, DashScope): recusa sem opt-in já vale via `validate_loopback_url` (reuso) | reuso |
 
 ## 3. Comportamento Atual
 
@@ -149,6 +169,45 @@ clarificação do PO).
   `integracoes-mcp`) — evidência: `settings.py#L137-L144`
   (`HANNA_INFERENCE_ALLOW_NON_LOOPBACK`) e docstring de
   `inference/client.py#L8-L12`.
+
+### 3.6 Contrato de protocolo e autenticação (aditivo — provedores)
+
+- **O `InferenceClient` atual é OpenAI-específico de ponta a ponta:**
+  - payload fixo `model`/`messages`/`stream`/`max_tokens` +
+    `stream_options.include_usage` — evidência:
+    `app/back/src/hanna/inference/client.py#L225-L238`;
+  - autenticação somente via header `Authorization: Bearer <api_key>` —
+    evidência: `client.py#L153-L158`;
+  - parse de SSE OpenAI (`choices[0].delta.content`, `usage`,
+    `timings.predicted_per_second`) — evidência: `client.py#L281-L327`;
+  - retry/erro por HTTP genérico (5xx/429; corpo do erro truncado em 500
+    chars no `InferenceError`) — evidência: `client.py#L240-L278`.
+- **Não existe nenhum fluxo OAuth/device flow no código** — evidência:
+  busca por `oauth|device_code|device flow` em `app/back/src/hanna/` não
+  encontra nenhum (apenas caminhos de docs em
+  `features/auth/middleware.py#L24`/`#L35`, irrelevantes).
+- **Dependências HTTP já disponíveis no backend:** `httpx>=0.27` é runtime
+  dependency usada pelo `InferenceClient` — evidência:
+  `app/back/pyproject.toml` (bloco `dependencies`) e
+  `inference/client.py#L24`. Há também `httpx2` (exigência do SDK MCP —
+  evidência: `app/back/src/hanna/features/mcp/connector.py#L34`) e
+  `cryptography>=51` para Fernet (evidência: `pyproject.toml` e
+  `features/mcp/vault.py#L15`).
+- **Precedente de HTTP externo autenticado no backend:** descoberta de
+  conectores MCP (`McpConnectorService._discover`) e gateway de dados
+  externos (`ExternalDataGateway` — ponto único com política e auditoria) —
+  evidência: `app/back/src/hanna/features/mcp/service.py#L587` e
+  `app/back/src/hanna/integrations/external.py#L185-L193`.
+- **Testes existentes como padrão a reutilizar:** unit do cliente de
+  inferência (injeção de transport, bloqueio de egress — já parametriza
+  `api.openai.com`/`api.anthropic.com` como hosts bloqueados) — evidência:
+  `app/back/tests/unit/test_inference_client.py#L1-L39`; vault Fernet —
+  `app/back/tests/unit/test_mcp_vault.py`; fluxos de integração —
+  `app/back/tests/integration/test_chat_flow.py`, `test_mcp_connector_import.py`,
+  `test_migrations.py`, `test_worker_composition.py`; e2e Playwright por
+  feature — `app/front/tests/e2e/` (`chat/chat-flow.spec.ts`,
+  `agents/agents-manage.spec.ts`, `mcp/mcp.spec.ts`) e
+  `app/front/playwright.config.ts`.
 
 ## 4. Impactos Técnicos, Dependências e Restrições
 
@@ -264,6 +323,102 @@ clarificação do PO).
 - Single-user (RN-006 do MVP): gestão de modelos herda o controle de sessão
   vigente (middleware de auth — `main.py#L429-L433`).
 
+### Backend — adaptadores de protocolo (aditivo: REQ-079, RN-036, AC-098)
+
+- O contrato OpenAI atual precisa ser extraído do `InferenceClient`
+  concreto em um **adaptador de protocolo** (autenticação, endpoint e
+  serialização por contrato — RN-036). Ponto de partida: o cliente vigente
+  já é o adaptador genérico; os pontos OpenAI-específicos estão listados em
+  §3.6 (`client.py#L153-L158`, `#L225-L238`, `#L240-L278`, `#L281-L327`).
+- **Adaptador Anthropic (Claude):** contrato `/v1/messages` diverge do
+  OpenAI em autenticação (headers próprios em vez de `Bearer`), serialização
+  da mensagem de sistema, exigência de `max_tokens`, eventos de streaming e
+  formato de erro — evidência de que hoje só o contrato OpenAI existe:
+  §3.6. Divergências exatas de schema/streaming devem ser confirmadas na
+  implementação (decisão de plano).
+- **Presets OpenAI-compatible reusam o adaptador genérico (RN-036):**
+  ChatGPT (OpenAI), Qwen nuvem (DashScope, modo OpenAI-compatible) e GitHub
+  Copilot (API compatível OpenAI autenticada por token GitHub — spec §13).
+  Qwen local (llama-server) permanece no comportamento atual (loopback, sem
+  chave).
+- **Registry ganha protocolo/provedor** (spec §10): coluna na tabela do
+  registry (V015) + catálogo de presets no código; o preset pré-preenche
+  endpoint e método de autenticação (REQ-079).
+- **Resolução por conversa passa a depender do protocolo:** a chave de
+  cache/fábrica de clientes (ver §4 "Backend — inferência por conversa")
+  passa a ser modelo+adaptador; métricas de turno (TTFT/tokens/s) dependem
+  de `usage`/`timings` do contrato OpenAI (`client.py#L310-L327`,
+  `chat/service.py#L228-L235`) — o adaptador Anthropic precisa mapear uso
+  de tokens do seu próprio evento de fim, sob risco de métricas ausentes
+  (comportamento degradado, não falha — hoje `usage=None` já é tratado,
+  evidência: `chat/service.py#L228`).
+
+### Backend — device flow do GitHub Copilot (aditivo: REQ-080, RNF-019, RN-037, AC-097)
+
+- **Não há fluxo OAuth/device flow vigente** (§3.6) — é código novo. O
+  device flow envolve: solicitação de device code ao GitHub, exibição de
+  código/URI de verificação ao dono e **polling do grant** até conclusão ou
+  expiração. Endpoints de backend novos (iniciar/consultar) na feature
+  `models/` (ou submódulo de autenticação) — decisão de plano.
+- **Cliente HTTP:** `httpx` já é dependência de runtime e usada no
+  backend (§3.6); `httpx2` existe apenas por exigência do SDK MCP — a
+  escolha do cliente do device flow é decisão de plano.
+- **Armazenamento do token (RNF-019):** criptografia Fernet fail-closed do
+  padrão MCP (`features/mcp/vault.py#L25-L78`) com coluna de token
+  criptografado + expiração em V015 (precedente de coluna criptografada:
+  V014 `credential_encrypted` — `migrations/versions/sql/V014__mcp.sql#L21-L29`).
+  Redação de defesa em profundidade disponível (`vault.py#L81-L103`).
+- **RN-037 (expiração):** turnos com token expirado/inválido devem falhar
+  com erro claro orientando reconectar em `/models`, **sem reautenticação
+  automática silenciosa nem fallback não pedido** (spec §9.3). O mapeamento
+  de erro do adaptador (401/403 do provedor → mensagem orientando reconectar)
+  é novo; hoje `InferenceError` propaga o corpo do erro cru
+  (`client.py#L254-L260`) — o adaptador precisa distingir erro de auth de
+  outros erros sem vazar segredo.
+- **Auditoria (RNF-018/019):** eventos de conexão/conclusão do device flow
+  e uso do token auditados **sem** o token (padrão: `mcp/service.py#L417-L441`
+  — auditoria sem credencial; `AuditLogRepository.record`).
+- **UX `/models`:** botão "Conectar com GitHub" + fluxo de confirmação
+  (código + URI) e polling de status; padrão de página do aditivo anterior
+  (feature `features/models/`).
+- **RN-034 (opt-in) e egress de autenticação:** os endpoints dos presets
+  (api.openai.com, api.anthropic.com, api.githubcopilot.com, DashScope) são
+  não-loopback e herdam a recusa vigente sem opt-in (reuso de
+  `validate_loopback_url` — `client.py#L72-L95`; os testes já bloqueiam
+  esses hosts — `tests/unit/test_inference_client.py#L28-L39`). O device
+  flow, porém, chama github.com para **autenticação** (não inferência):
+  o alcance do opt-in RN-034/RN-009 sobre esse egress é questão em aberto
+  (§7).
+
+### Banco — impactos do aditivo (REQ-079/080)
+
+- A migration V015 passa a carregar: campo de protocolo/provedor por
+  modelo; token OAuth do Copilot criptografado quando aplicável, com
+  timestamp de expiração (spec §10) — tudo na mesma migration do registry.
+- Seed inicial (QO-001): a linha semeada do modelo de ambiente deve
+  declarar protocolo compatível com o comportamento atual (genérico
+  OpenAI-compatible / llama-server local, sem chave) para preservar a
+  compatibilidade — decisão de onde vive o catálogo de presets (código vs.
+  banco) é de plano.
+
+### Testes — impactos do aditivo (REQ-079/080, RN-036/037)
+
+- **Unit:** adaptadores de protocolo (serialização/SSE/erros de cada
+  contrato) no padrão de `tests/unit/test_inference_client.py` (injeção de
+  transport — evidência §3.6); lógica de polling/validação do device flow;
+  criptografia/redação de tokens no padrão de `tests/unit/test_mcp_vault.py`;
+  catálogo de presets.
+- **Integration:** turno usando adaptador por protocolo e fallback de erro
+  de token expirado no padrão de `tests/integration/test_chat_flow.py` e
+  `test_worker_composition.py`; V015 no padrão de `test_migrations.py`;
+  device flow com GitHub mockado (transport injetado — padrão de
+  `connector.py#L206`/`#L263`).
+- **E2E (Playwright):** fluxo de presets em `/models` e seletores no chat
+  no padrão de `app/front/tests/e2e/` (`chat-flow.spec.ts`,
+  `agents-manage.spec.ts`, `mcp/mcp.spec.ts`). O device flow depende de
+  conta GitHub externa — estratégia de e2e (mock vs. integração) é decisão
+  de plano.
+
 ### Documental
 
 - Este `analysis.md` é o artefato da etapa; a rastreabilidade (etapa 6)
@@ -286,6 +441,18 @@ clarificação do PO).
 | Compatibilidade: conversas existentes sem seleção devem continuar funcionando; seed inicial (QO-001) precisa garantir padrão equivalente ao de ambiente hoje | `V003__conversations.sql#L2-L8`; `settings.py#L119-L129` | baixa |
 | Ciclo de vida de clientes HTTP por modelo (vazamento/fd) se não houver cache/evicção definidos | `inference/client.py#L153-L158`, `#L170-L172` | baixa |
 | Refactor do menu tocar sidebar + drawer + topbar de uma vez (três consumidores do mesmo array) | `nav-items.ts#L23-L38`; `sidebar-content.tsx#L58-L84`; `app-shell.tsx#L42-L44` | baixa |
+
+Riscos do aditivo de provedores (REQ-079/080):
+
+| Risco | Evidência | Severidade |
+|-------|-----------|------------|
+| Device flow GitHub: segredo do client OAuth (se existir), polling do grant sem timeout/limite claro e expiração de token mal tratada podem travar o fluxo ou expor segredo | não há fluxo OAuth vigente no código (§3.6); padrão de segredo: `features/mcp/vault.py#L25-L78` | alta |
+| Adaptador Anthropic: divergências de schema (sistema como content block próprio, `max_tokens` obrigatório, eventos de streaming distintos) e de formato de erro; se o parsing for OpenAI-first por omissão, turnos Claude falham ou silencia dados | `inference/client.py#L225-L238`, `#L281-L327` (só contrato OpenAI vigente) | alta |
+| Expiração de token (RN-037): erro do provedor precisa virar mensagem clara orientando reconectar sem vazar o token nem tentar reautenticação silenciosa; mapeamento de erro ainda não existe | `client.py#L254-L260` (`InferenceError` com corpo cru) | media |
+| Multiplexação de clientes por modelo+adaptador: cache/evicção agora tem duas dimensões; erro de chave aumenta superfície de vazamento de fd/memória | `client.py#L153-L158`, `#L170-L172` | media |
+| Métricas de turno (TTFT/tokens/s) dependem de `usage`/`timings` do contrato OpenAI; adaptador Anthropic pode não emitir equivalente, degradando métricas silenciosamente | `client.py#L310-L327`; `chat/service.py#L228` (`usage=None` já tratado) | baixa |
+| Egress de autenticação do device flow (github.com) fora do escopo explícito do opt-in RN-034 (que fala de endpoints de inferência); sem decisão, ambiguidade de política | `client.py#L72-L95`; spec §9.3/§13 | media |
+| Presets com endpoint fixo no código viram ponto único de mudança quando a API do provedor evoluir; catálogo precisa de mecanismo de atualização previsível | spec §13; §4 "Backend — adaptadores" (aditivo) | baixa |
 
 ## 6. Alternativas Técnicas Relevantes
 
@@ -316,6 +483,26 @@ clarificação do PO).
 - **Persistência da seleção:** (a) colunas `model_id`/`agent_id` em
   `conversations` (spec §10 — referência); (b) JSONB de configurações por
   conversa. A spec descreve "referência opcional"; a confirmação é do plano.
+- **(Aditivo) Estrutura dos adaptadores de protocolo:** (a) classe de
+  adaptador por contrato (autenticação + endpoint + serialização — RN-036)
+  escolhida pelo protocolo do registro; (b) subclassing do `InferenceClient`
+  atual; (c) função de tradução de payload/SSE por chamada. O cliente
+  vigente concentra endpoint/modelo na construção e SSE OpenAI no parse
+  (`client.py#L105-L158`, `#L281-L327`); a extração precisa preservar o
+  comportamento atual (QO-001) e a injeção de transport usada nos testes
+  (`tests/unit/test_inference_client.py`).
+- **(Aditivo) Armazenamento do token Copilot:** (a) coluna própria na tabela
+  do registry com token criptografado + expiração (mais simples — Copilot é
+  o único provedor com OAuth); (b) tabela genérica de credenciais OAuth por
+  modelo (mais extensível a futuros provedores, mais superfície). Padrão de
+  criptografia idêntico em ambas (vault Fernet — RNF-019).
+- **(Aditivo) Cliente HTTP do device flow:** (a) `httpx` já dependência de
+  runtime do backend; (b) `httpx2` (presente só por exigência do SDK MCP —
+  `features/mcp/connector.py#L34`). Escolher um e justificar no plano.
+- **(Aditivo) Polling do grant:** (a) polling pelo backend com endpoint de
+  status para a UI; (b) polling direto do front contra o GitHub. A opção (b)
+  exporia o client OAuth e o polling a CORS do navegador e é desaconselhada
+  pela superfície de segredo (RNF-019).
 
 ## 7. Lacunas, Conflitos e Decisões Pendentes
 
@@ -325,6 +512,12 @@ clarificação do PO).
 | Chave de criptografia do registry: reusar `HANNA_MCP_CREDENTIAL_KEY` ou introduzir env dedicada (RNF-017 exige padrão, não a mesma chave) | responsável técnico (plano) | `implementationPlan` |
 | Escopo exato de RN-033 nas inferências auxiliares: além da detecção de propostas, o runner de consulta web (`consult_runner.py#L214`) também atende conversas — incluir ou não | responsável técnico (plano), com apoio do PO se ambíguo | `implementationPlan` |
 | Estratégia de cache/evicção dos clientes de inferência por modelo (gestão de ciclo de vida) | responsável técnico (plano) | `implementationPlan` |
+| **(Aditivo)** Existe client OAuth do GitHub (client_id/secret) para o device flow, ou o fluxo é usado sem client secret? Isso define o que precisa ser configurado/secreteno no boot (`pyproject.toml` e settings não têm nada de OAuth hoje — §3.6) | responsável técnico (plano), com apoio do PO/dono quanto a credenciais do app GitHub | `implementationPlan` |
+| **(Aditivo)** Escopo do opt-in RN-034/RN-009 sobre o egress de **autenticação** do device flow (github.com), que não é endpoint de inferência: o desvio `HANNA_INFERENCE_ALLOW_NON_LOOPBACK` cobre ou o device flow precisa de política própria documentada | responsável técnico (plano), com apoio do PO | `implementationPlan` (não bloqueia aprovação da análise — RN-034 vigente já cobre inferência) |
+| **(Aditivo)** Divergências exatas do contrato Anthropic (streaming, erros, eventos de uso) que o adaptador precisa mapear; confirmar na implementação com documentação oficial (RN-036/AC-098) | responsável técnico (plano/implementation) | `implementationPlan` |
+| **(Aditivo)** Onde vive o catálogo de presets (constante em código vs. tabela/seed no banco) e como o modelo semeado do ambiente (QO-001) declara seu protocolo sem quebrar a compatibilidade atual | responsável técnico (plano) | `implementationPlan` |
+| **(Aditivo)** Estratégia de e2e do device flow (depende de conta GitHub externa): mock do GitHub em teste e2e vs. fluxo manual assistido; e e2e dos adaptadores Anthropic/OpenAI com transport injetado | responsável técnico (plano) | `implementationPlan` |
+| **(Aditivo)** Gemini/Azure OpenAI estão fora de escopo e o cadastro genérico fica como extensão (demanda-provedores §"Fora de escopo"): confirmar que o desenho dos adaptadores não precisa de mecanismo de registro dinâmico nesta etapa | Tiago Ventura (PO) | não bloqueia (decisão registrada na demanda); transparência |
 
 Nenhuma questão revela comportamento esperado ausente ou contraditório na
 specification aprovada; as questões acima são decisões técnicas de plano ou
@@ -354,3 +547,19 @@ confirmações de transparência, sem introdução de requisito novo.
   (REQ-078) presumem coluna de seleção em `conversations` (spec §10); se o
   plano escolher outra persistência, os impactos de consulta mudam —
   interpretativo, a confirmar no plano.
+- **(Aditivo)** Interpreta-se que o adaptador genérico de protocolo pode ser
+  extraído do `InferenceClient` atual com risco controlado (o contrato OpenAI
+  vigente é o comportamento a preservar — QO-001); inferência a partir da
+  extensão dos pontos OpenAI-específicos em `client.py` (§3.6).
+- **(Aditivo)** Interpreta-se que o device flow deve rodar no backend (não
+  no navegador) para não expor client OAuth nem fazer polling com CORS;
+  inferência de segurança a partir da ausência de qualquer fluxo OAuth no
+  código e do padrão de segredo vigente (`vault.py`).
+- **(Aditivo)** Interpreta-se que a métrica de tokens/s pode degradar
+  silenciosamente para adaptadores sem evento de uso equivalente (Claude),
+  dado que `usage=None` já é tratado no turno — comportamento aceitável, mas
+  a confirmar na implementação.
+- **(Aditivo)** Interpreta-se que RN-034 se aplica a endpoints de **inferência**
+  e o egress de autenticação do device flow (github.com) é uma decisão de
+  política a registrar; a spec não distingue explicitamente os dois casos —
+  leitura do analista, sinalizada em §7.
