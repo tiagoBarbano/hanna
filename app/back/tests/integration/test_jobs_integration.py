@@ -4,11 +4,13 @@ SDD: AC-008, AC-015 (base)
 """
 
 import asyncio
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import asyncpg
 import pytest
+import pytest_asyncio
 
 from hanna.features.activities.repository import AuditLogRepository
 from hanna.features.jobs.repository import JobRepository
@@ -21,6 +23,20 @@ def job_service(pool: DatabasePool) -> JobService:
     return JobService(
         pool, JobRepository(pool), AuditLogRepository(pool), retry_base_seconds=0.0
     )
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def isolated_jobs_table(pool: DatabasePool) -> AsyncIterator[None]:
+    """Isola a tabela ``jobs`` dos testes deste arquivo.
+
+    O banco é compartilhado na sessão e outros arquivos (ex.: chat) deixam
+    jobs ``PENDING`` residuais. Sem esta limpeza, claims com ``limit`` baixo
+    podem retornar jobs de outros testes (``ORDER BY run_after``), derrubando
+    as asserções por identidade.
+    """
+    async with pool.connection() as conn:
+        await conn.execute("DELETE FROM jobs")
+    yield
 
 
 async def _fetchrow(

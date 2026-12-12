@@ -340,6 +340,102 @@ class TestTurnUsesLocalInference:
         assert len(assistant_contents) == 1
 
 
+class TestTurnIntegrationNote:
+    """Prompt do turno menciona integrações externas ativas.
+
+    Validação em uso: o texto do assistente é gerado antes da detecção de
+    propostas e negava acesso a serviços que o sistema buscava via
+    conectores MCP (chegando a pedir credenciais no chat). A nota dinâmica
+    informa as ferramentas externas habilitadas; sem conectores ativos o
+    prompt não muda.
+    """
+
+    async def test_prompt_mentions_enabled_external_tools(
+        self, app: FastAPI, client: httpx.AsyncClient, pool: DatabasePool
+    ) -> None:
+        """Com ferramenta MCP habilitada, a nota sai no prompt com o nome."""
+        await _login(client)
+        conversation_id = await _create_conversation(client)
+        # Seed direto no schema V014: servidor MCP + ferramenta importada.
+        # O banco é compartilhado na sessão de testes — o cleanup (finally)
+        # devolve o estado conhecido aos testes seguintes.
+        async with pool.connection() as conn:
+            server_id = await conn.fetchval(
+                "INSERT INTO mcp_servers (name, url) "
+                "VALUES ('GitHub Teste', 'https://github.invalid/mcp') "
+                "RETURNING id"
+            )
+            await conn.execute(
+                "INSERT INTO tools (name, description, enabled, mcp_server_id, "
+                "external_name) VALUES ($1, $2, TRUE, $3, $4)",
+                "github-teste__get_me",
+                "Retorna o perfil do usuário autenticado",
+                server_id,
+                "get_me",
+            )
+        try:
+            captured: list[dict[str, Any]] = []
+            inference = make_fake_inference(captured)
+            runner = _build_turn_runner(pool, app.state.audit_repository, inference)
+
+            await client.post(
+                f"/api/v1/conversations/{conversation_id}/messages",
+                json={"content": "Mostre meu perfil do GitHub"},
+            )
+            payload = await _latest_turn_job(pool, conversation_id)
+            await runner.run(payload)
+
+            assert len(captured) == 1
+            messages = captured[0]["body"]["messages"]
+            system_contents = [
+                m["content"] for m in messages if m["role"] == "system"
+            ]
+            notes = [c for c in system_contents if "integrações externas ativas" in c]
+            assert len(notes) == 1
+            assert "github-teste__get_me" in notes[0]
+            assert "NÃO diga que não tem acesso" in notes[0]
+            # A nota vem logo após o prompt de sistema base.
+            assert messages[0]["role"] == "system"
+            assert messages[1]["role"] == "system"
+        finally:
+            async with pool.connection() as conn:
+                await conn.execute(
+                    "DELETE FROM tools WHERE name = 'github-teste__get_me'"
+                )
+                await conn.execute(
+                    "DELETE FROM mcp_servers WHERE name = 'GitHub Teste'"
+                )
+
+    async def test_prompt_unchanged_without_external_tools(
+        self, app: FastAPI, client: httpx.AsyncClient, pool: DatabasePool
+    ) -> None:
+        """Sem integrações ativas, o prompt não ganha nota (default inalterado)."""
+        await _login(client)
+        # Estado conhecido: remove ferramentas externas semeadas por testes
+        # anteriores (banco compartilhado na sessão).
+        async with pool.connection() as conn:
+            await conn.execute(
+                "DELETE FROM tools WHERE mcp_server_id IS NOT NULL"
+            )
+        conversation_id = await _create_conversation(client)
+        captured: list[dict[str, Any]] = []
+        inference = make_fake_inference(captured)
+        runner = _build_turn_runner(pool, app.state.audit_repository, inference)
+
+        await client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            json={"content": "Olá, HANNA!"},
+        )
+        payload = await _latest_turn_job(pool, conversation_id)
+        await runner.run(payload)
+
+        assert len(captured) == 1
+        messages = captured[0]["body"]["messages"]
+        assert not any(
+            "integrações externas ativas" in m["content"] for m in messages
+        )
+
+
 class TestContextRecovery:
     """Recuperação de histórico e memória na montagem de contexto (AC-004)."""
 

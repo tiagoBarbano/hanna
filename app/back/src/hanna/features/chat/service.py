@@ -31,6 +31,7 @@ from hanna.features.conversations.service import (
     ConversationService,
 )
 from hanna.features.jobs.service import JobService
+from hanna.features.permissions.repository import ToolRepository
 from hanna.inference.client import (
     InferenceClient,
     InferenceError,
@@ -143,6 +144,45 @@ class AssistantTurnRunner:
         self._activities = activity_service
         self._jobs = job_service
 
+    async def _with_integration_note(
+        self, prompt: list[dict[str, str]]
+    ) -> list[dict[str, str]]:
+        """Menciona integrações externas ativas no prompt do turno.
+
+        O texto do assistente é gerado de forma independente da detecção de
+        propostas (job separado — RN-023): sem esta nota, o modelo nega
+        acesso a serviços que o sistema vai buscar via conectores MCP logo
+        em seguida e chega a pedir credenciais no chat (que persistem —
+        observado na validação em uso). A nota lista os nomes das
+        ferramentas externas habilitadas; sem ferramentas ativas o prompt
+        não muda. Best-effort: falha na consulta não derruba o turno.
+        """
+        try:
+            external = await ToolRepository(self._pool).list_external_tools()
+        except Exception:
+            logger.warning(
+                "assistant_turn_integration_note_failed", exc_info=True
+            )
+            return prompt
+        if not external:
+            return prompt
+        names = ", ".join(item.tool.name for item in external)
+        note = {
+            "role": "system",
+            "content": (
+                "O sistema possui integrações externas ativas (conectores "
+                "MCP) que podem ser acionadas automaticamente em nome do "
+                f"usuário: {names}. Quando o usuário pedir dados que uma "
+                "dessas integrações atende, o sistema buscará os dados "
+                "sozinho e o resultado será anexado à conversa. Nesses "
+                "casos, NÃO diga que não tem acesso a esses serviços e NÃO "
+                "peça credenciais, tokens ou senhas ao usuário no chat."
+            ),
+        }
+        if not prompt:
+            return [note]
+        return [prompt[0], note, *prompt[1:]]
+
     async def run(self, payload: dict[str, Any]) -> None:
         """Executa um turno; levanta exceção em falha (retry/DEAD via JobService)."""
         conversation_id = UUID(str(payload["conversation_id"]))
@@ -153,6 +193,7 @@ class AssistantTurnRunner:
             conversation_id=conversation_id
         )
         prompt = context.to_prompt_messages()
+        prompt = await self._with_integration_note(prompt)
 
         started = time.monotonic()
         ttft_seconds: float | None = None
