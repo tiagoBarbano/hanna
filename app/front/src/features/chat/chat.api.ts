@@ -16,6 +16,9 @@ export const conversationResponseSchema = z.object({
   title: z.string(),
   created_at: z.string(),
   updated_at: z.string().nullable(),
+  // Seleção por conversa (REQ-074/076 — plano §1.5): null = padrão/sem persona.
+  model_id: z.string().nullable(),
+  agent_id: z.string().nullable(),
 });
 
 export type ConversationResponse = z.infer<typeof conversationResponseSchema>;
@@ -100,6 +103,24 @@ export function renameConversation(
   });
 }
 
+/**
+ * Atualiza a seleção de modelo/agente da conversa (REQ-074/076 —
+ * PATCH parcial: apenas os campos presentes no corpo são alterados;
+ * ``null`` limpa a seleção — modelo volta ao padrão, agente remove a
+ * persona). A seleção persiste e sobrevive a reload (AC-089/091).
+ */
+// SDD: REQ-074, REQ-076, AC-089, AC-091
+export function updateConversationSelection(
+  conversationId: string,
+  selection: { model_id?: string | null; agent_id?: string | null },
+): Promise<ConversationResponse> {
+  return client.patch(
+    `/conversations/${conversationId}`,
+    conversationResponseSchema,
+    selection,
+  );
+}
+
 export async function deleteConversation(conversationId: string): Promise<void> {
   await client.delete(`/conversations/${conversationId}`, z.void());
 }
@@ -149,9 +170,7 @@ export const chatProposalListResponseSchema = z.object({
   items: z.array(chatProposalSchema),
 });
 
-export type ChatProposalListResponse = z.infer<
-  typeof chatProposalListResponseSchema
->;
+export type ChatProposalListResponse = z.infer<typeof chatProposalListResponseSchema>;
 
 /** Lista as propostas de ação de uma conversa (REQ-040). */
 export function listProposals(

@@ -30,6 +30,10 @@ playwright-report/
 models/
 # Exceção: feature de registry de modelos de inferência (não é modelo local).
 !app/back/src/hanna/features/models/
+# Exceção: páginas/cliente do registry de modelos no frontend.
+!app/front/src/features/models/
+!app/front/src/app/(shell)/models/
+!app/front/tests/e2e/models/
 
 # Editores/SO
 *.swp

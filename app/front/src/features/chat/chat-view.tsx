@@ -16,6 +16,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select } from "@/components/ui/select";
 import { ApiError } from "@/lib/http/client";
 import { streamSse } from "@/lib/sse/client";
 import {
@@ -32,10 +33,13 @@ import {
   renameConversation,
   sendMessage,
   sseMessageDataSchema,
+  updateConversationSelection,
   type ChatProposal,
   type ConversationResponse,
   type MessageResponse,
 } from "@/features/chat/chat.api";
+import { listModels, type ModelResponse } from "@/features/models/models.api";
+import { listAgents, type AgentResponse } from "@/features/agents/agents.api";
 import { cn } from "cn";
 
 /** Formata a velocidade de geração em tokens/s (pt-BR: "43,6"). */
@@ -106,14 +110,17 @@ export function ChatView() {
   const [decidingId, setDecidingId] = useState<string | null>(null);
   // Seleções "lembrar este domínio" por id de proposta (D-3): o painel é
   // recarregado a cada atividade SSE, mas as seleções persistem (V-05).
-  const [rememberChoices, setRememberChoices] = useState<Record<string, boolean>>(
-    {},
-  );
+  const [rememberChoices, setRememberChoices] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
+  // Seleção por conversa (REQ-074/076 — plano §1.5): opções dos seletores
+  // do cabeçalho (modelos + agentes) e estado de envio da seleção.
+  const [models, setModels] = useState<ModelResponse[]>([]);
+  const [agents, setAgents] = useState<AgentResponse[]>([]);
+  const [selectionBusy, setSelectionBusy] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Carrega as conversas do usuário; sem sessão → login (RNF-001).
@@ -141,6 +148,22 @@ export function ChatView() {
       active = false;
     };
   }, [router]);
+
+  // Opções dos seletores de modelo/agente do cabeçalho (REQ-074/076):
+  // carregam uma vez junto das conversas; a seleção em si persiste na
+  // conversa via PATCH (AC-089/091).
+  useEffect(() => {
+    listModels()
+      .then((list) => setModels(list.items))
+      .catch(() => {
+        // Falha transitória: seletor fica com a opção "Padrão" apenas.
+      });
+    listAgents()
+      .then((list) => setAgents(list.items))
+      .catch(() => {
+        // Falha transitória: seletor fica com "Sem agente" apenas.
+      });
+  }, []);
 
   // Mensagens da conversa selecionada + stream SSE (REQ-002).
   useEffect(() => {
@@ -359,6 +382,38 @@ export function ChatView() {
   const headerTitle =
     selected === undefined || selected.title === "" ? "Chat" : selected.title;
 
+  /**
+   * Aplica a seleção (modelo ou agente) no cabeçalho da conversa ativa
+   * (REQ-074/076): PATCH parcial na conversa; ``""`` limpa a seleção
+   * (modelo volta ao padrão — REQ-075; agente remove a persona — REQ-077).
+   */
+  const handleSelectionChange = useCallback(
+    async (field: "model_id" | "agent_id", value: string) => {
+      if (selectedId === null || selectionBusy) {
+        return;
+      }
+      setSelectionBusy(true);
+      try {
+        const updated = await updateConversationSelection(selectedId, {
+          [field]: value === "" ? null : value,
+        });
+        setConversations((current) =>
+          current.map((item) => (item.id === updated.id ? updated : item)),
+        );
+        setError(null);
+      } catch (err: unknown) {
+        setError(
+          err instanceof ApiError
+            ? `Não foi possível salvar a seleção: ${err.detail}`
+            : "Não foi possível salvar a seleção.",
+        );
+      } finally {
+        setSelectionBusy(false);
+      }
+    },
+    [selectedId, selectionBusy],
+  );
+
   const startRename = useCallback(() => {
     if (selected === undefined) {
       return;
@@ -489,6 +544,50 @@ export function ChatView() {
               </Button>
             </form>
           )}
+          {/* Seleção por conversa (REQ-074/076 — plano §1.5): modelo e
+              agente/persona persistem via PATCH e sobrevivem a reload. */}
+          {selected !== undefined && !renaming && (
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                Modelo
+                <Select
+                  aria-label="Modelo da conversa"
+                  className="h-7 w-36 text-xs"
+                  value={selected.model_id ?? ""}
+                  disabled={selectionBusy}
+                  onChange={(event) =>
+                    void handleSelectionChange("model_id", event.target.value)
+                  }
+                >
+                  <option value="">Padrão</option>
+                  {models.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.display_name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                Agente
+                <Select
+                  aria-label="Agente da conversa"
+                  className="h-7 w-36 text-xs"
+                  value={selected.agent_id ?? ""}
+                  disabled={selectionBusy}
+                  onChange={(event) =>
+                    void handleSelectionChange("agent_id", event.target.value)
+                  }
+                >
+                  <option value="">Sem agente</option>
+                  {agents.map((agent) => (
+                    <option key={agent.id} value={agent.id}>
+                      {agent.name}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            </div>
+          )}
         </header>
 
         <div
@@ -607,9 +706,7 @@ export function ChatView() {
                       <dt className="w-32 shrink-0 text-muted-foreground">
                         {PARAM_LABELS[key] ?? key}
                       </dt>
-                      <dd className="min-w-0 break-words">
-                        {formatParamValue(value)}
-                      </dd>
+                      <dd className="min-w-0 break-words">{formatParamValue(value)}</dd>
                     </div>
                   ))}
                 </dl>

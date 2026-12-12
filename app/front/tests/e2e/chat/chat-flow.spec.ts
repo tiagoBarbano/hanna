@@ -2,6 +2,12 @@ import { expect, test } from "@playwright/test";
 
 import { uniqueSuffix } from "../utils/test-data";
 
+/** Base da API para chamadas diretas (mesma origem do webServer). */
+const API_BASE = process.env["E2E_API_BASE_URL"] ?? "http://localhost:8001/api/v1";
+
+/** Loopback: aceito sem opt-in (RN-034). */
+const LOOPBACK_BASE_URL = "http://127.0.0.1:8080/v1";
+
 /**
  * Fluxo de chat (REQ-002 — AC-002): criar conversa, enviar mensagem e
  * receber a resposta no chat.
@@ -114,4 +120,106 @@ test("deve excluir uma conversa do chat", async ({ page }) => {
 
   // Assert — a conversa some da lista e o restante permanece.
   await expect(list.locator("> div")).toHaveCount(before);
+});
+
+/**
+ * Seleção de modelo no cabeçalho da conversa (REQ-074 — AC-089): a
+ * seleção persiste na conversa via PATCH e sobrevive a reload.
+ *
+ * SDD: REQ-074, AC-089
+ */
+test("seleção de modelo persiste após recarregar a página", async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const modelName = `modelo-chat-${suffix}`;
+  const modelDisplayName = `Modelo do chat ${suffix}`;
+  const conversationTitle = `Conversa seleção ${suffix}`;
+
+  // Arrange — modelo criado via API (request herda a sessão do storageState).
+  const created = await page.request.post(`${API_BASE}/models`, {
+    data: {
+      name: modelName,
+      display_name: modelDisplayName,
+      base_url: LOOPBACK_BASE_URL,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const modelId: string = (await created.json())["id"];
+
+  try {
+    await page.goto("/chat");
+
+    // Act — nova conversa com título único (robusto à ordenação da lista)
+    // e seleção de modelo no cabeçalho.
+    await page.getByRole("button", { name: "Nova" }).click();
+    await page.getByRole("button", { name: "Renomear conversa" }).click();
+    await page.getByLabel("Título da conversa").fill(conversationTitle);
+    await page.getByRole("button", { name: "Salvar" }).click();
+
+    const modelSelect = page.getByLabel("Modelo da conversa");
+    await expect(modelSelect).toBeVisible();
+    await modelSelect.selectOption(modelId);
+
+    // Act — recarrega a página (persistência real no banco — AC-089).
+    await page.reload();
+    await page
+      .getByRole("navigation", { name: "Lista de conversas" })
+      .getByText(conversationTitle)
+      .click();
+
+    // Assert — a seleção continua aplicada após o reload.
+    await expect(page.getByLabel("Modelo da conversa")).toHaveValue(modelId);
+  } finally {
+    await page.request.delete(`${API_BASE}/models/${modelId}`);
+  }
+});
+
+/**
+ * Seleção de agente/persona no cabeçalho da conversa (REQ-076 — AC-091):
+ * a seleção persiste e sobrevive a reload; sem agente o comportamento é
+ * o atual ("Sem agente").
+ *
+ * SDD: REQ-076, AC-091
+ */
+test("seleção de agente persiste após recarregar a página", async ({ page }) => {
+  const suffix = uniqueSuffix();
+  const agentName = `Agente persona ${suffix}`;
+  const conversationTitle = `Conversa persona ${suffix}`;
+
+  // Arrange — agente criado via API (request herda a sessão).
+  const created = await page.request.post(`${API_BASE}/agents`, {
+    data: {
+      name: agentName,
+      specialty: "testes e2e",
+      instructions: "Responda de forma curta.",
+      settings: {},
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const agentId: string = (await created.json())["id"];
+
+  try {
+    await page.goto("/chat");
+
+    // Act — nova conversa + seleção de agente no cabeçalho.
+    await page.getByRole("button", { name: "Nova" }).click();
+    await page.getByRole("button", { name: "Renomear conversa" }).click();
+    await page.getByLabel("Título da conversa").fill(conversationTitle);
+    await page.getByRole("button", { name: "Salvar" }).click();
+
+    const agentSelect = page.getByLabel("Agente da conversa");
+    await expect(agentSelect).toBeVisible();
+    await agentSelect.selectOption(agentId);
+
+    // Act — recarrega a página (persistência real no banco — AC-091).
+    await page.reload();
+    await page
+      .getByRole("navigation", { name: "Lista de conversas" })
+      .getByText(conversationTitle)
+      .click();
+
+    // Assert — a seleção continua aplicada após o reload.
+    await expect(page.getByLabel("Agente da conversa")).toHaveValue(agentId);
+  } finally {
+    await page.request.delete(`${API_BASE}/agents/${agentId}`);
+  }
 });

@@ -10,7 +10,7 @@ import { Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { SidebarContent } from "@/components/shell/sidebar-content";
-import { isActivePath, SHELL_NAV_ITEMS } from "@/components/shell/nav-items";
+import { findNavItem } from "@/components/shell/nav-items";
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -39,9 +39,8 @@ export function AppShell({ children }: AppShellProps) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [menuOpen]);
 
-  const currentPage = SHELL_NAV_ITEMS.find((item) =>
-    isActivePath(pathname, item.href),
-  );
+  // Busca rota→item sobre a estrutura agrupada (REQ-071 — título da topbar).
+  const currentPage = findNavItem(pathname);
 
   return (
     <div className="flex h-dvh overflow-hidden">
@@ -98,9 +97,7 @@ export function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {children}
-        </main>
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</main>
       </div>
     </div>
   );
