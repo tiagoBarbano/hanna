@@ -5,7 +5,7 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:45:11Z",
+  "updatedAt": "2026-12-12T19:45:13Z",
   "artifacts": {
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
     "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md",
@@ -39,14 +39,19 @@
       "approver": "Tiago Ventura (PO)"
     },
     "planValidation": {
-      "status": "awaiting_approval",
-      "updatedAt": "2026-12-12T19:45:11Z",
+      "status": "approved",
+      "updatedAt": "2026-12-12T19:45:12Z",
       "evidence": [
-        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
-      ]
+        "Gate aprovado pelo PO na conversa com o agente em 2026-12-12; relatorio de validacao independente: docs/domains/hanna/ux-navegacao-selecao-modelo/reviews/ux-navegacao-selecao-modelo-plan-validation.md (aprovado com ressalvas, retificadas no plano §9, commit b7a0f32)"
+      ],
+      "approver": "Tiago Ventura (PO)"
     },
     "implementation": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-12T19:45:13Z",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "testing": {
       "status": "not_started"
@@ -253,6 +258,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:12Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Gate aprovado pelo PO na conversa com o agente em 2026-12-12; relatorio de validacao independente: docs/domains/hanna/ux-navegacao-selecao-modelo/reviews/ux-navegacao-selecao-modelo-plan-validation.md (aprovado com ressalvas, retificadas no plano §9, commit b7a0f32)"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:13Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
