@@ -339,20 +339,20 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
 
 | Critério | Requisito | Teste | Status |
 |----------|-----------|-------|--------|
-| AC-085 | REQ-071 | `pendente` | `pendente` |
-| AC-086 | REQ-072, REQ-073 | `pendente` | `pendente` |
-| AC-087 | RNF-017, RNF-018, REQ-072 | `pendente` | `pendente` |
-| AC-088 | RN-034 | `pendente` | `pendente` |
-| AC-089 | REQ-074 | `pendente` | `pendente` |
-| AC-090 | REQ-075, RN-030 | `pendente` | `pendente` |
-| AC-091 | REQ-076, REQ-077 | `pendente` | `pendente` |
-| AC-092 | RN-035 | `pendente` | `pendente` |
-| AC-093 | REQ-078, RN-032 | `pendente` | `pendente` |
-| AC-094 | RN-031 | `pendente` | `pendente` |
-| AC-095 | RNF-018 | `pendente` | `pendente` |
-| AC-096 | REQ-079 | `pendente` | `pendente` |
-| AC-097 | REQ-080, RNF-019 | `pendente` | `pendente` |
-| AC-098 | REQ-079, RN-036 | `pendente` | `pendente` |
+| AC-085 | REQ-071 | `app/front/tests/e2e/models/models-manage.spec.ts` | `concluido` |
+| AC-086 | REQ-072, REQ-073 | `app/back/tests/integration/test_models_api.py` | `concluido` |
+| AC-087 | RNF-017, RNF-018, REQ-072 | `app/back/tests/unit/test_models_vault.py`; `test_models_api.py` | `concluido` |
+| AC-088 | RN-034 | `app/back/tests/integration/test_models_api.py`; `tests/unit/test_models_service.py` | `concluido` |
+| AC-089 | REQ-074 | `app/back/tests/integration/test_chat_model_selection_flow.py`; `tests/unit/test_inference_factory.py` | `concluido` |
+| AC-090 | REQ-075, RN-030 | `tests/integration/test_models_api.py`; `test_models_seed.py`; `test_chat_model_selection_flow.py` | `concluido` |
+| AC-091 | REQ-076, REQ-077 | `app/back/tests/integration/test_chat_model_selection_flow.py` | `concluido` |
+| AC-092 | RN-035 | `app/back/tests/integration/test_chat_model_selection_flow.py` | `concluido` |
+| AC-093 | REQ-078, RN-032 | `tests/integration/test_models_api.py`; e2e `models-manage.spec.ts` | `concluido` |
+| AC-094 | RN-031 | `tests/integration/test_models_api.py`; e2e `models-manage.spec.ts` | `concluido` |
+| AC-095 | RNF-018 | `app/back/tests/integration/test_models_api.py` | `concluido` |
+| AC-096 | REQ-079 | `app/back/tests/unit/test_models_presets.py`; `test_models_api.py` | `concluido` |
+| AC-097 | REQ-080, RNF-019 | `tests/unit/test_models_device_flow.py`; `tests/integration/test_models_device_flow_api.py`; e2e `models-manage.spec.ts` | `concluido` |
+| AC-098 | REQ-079, RN-036 | `app/back/tests/unit/test_inference_adapter_anthropic.py`; `test_inference_factory.py` | `concluido` |
 
 ## 20. Histórico
 
@@ -361,3 +361,4 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
 | 2026-12-12 | Criação do rascunho a partir da demanda do PO em conversa + decisões de clarificação (`sources/demanda-po-2026-12-12.md`) | Agente SDD (PRD Writer) |
 | 2026-12-12 | QO-001 e QO-002 resolvidas conforme o sugerido no documento; aprovação funcional da specification confirmada pelo PO em conversa com o agente | Tiago Ventura (PO) |
 | 2026-12-12 | Revisão por expansão de escopo (demanda complementar do PO): presets+adaptadores de provedores, Copilot via device flow, Qwen local+nuvem — REQ-079/080, RNF-019, RN-036/037, AC-096..098 | Agente SDD (PRD Writer) |
+| 2026-12-12 | Matriz de rastreabilidade preenchida (AC-085..098 mapeados a testes; detalhe em `traceability.md`) | Agente SDD (Traceability) |

@@ -5,11 +5,12 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:45:13Z",
+  "updatedAt": "2026-12-12T19:45:19Z",
   "artifacts": {
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
     "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md",
-    "implementationPlan": "docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md"
+    "implementationPlan": "docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md",
+    "traceability": "docs/domains/hanna/ux-navegacao-selecao-modelo/traceability.md"
   },
   "stages": {
     "specification": {
@@ -47,20 +48,32 @@
       "approver": "Tiago Ventura (PO)"
     },
     "implementation": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-12T19:45:13Z",
+      "status": "completed",
+      "updatedAt": "2026-12-12T19:45:14Z",
       "evidence": [
-        "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+        "Implementacao concluida nos 11 marcos do plano (commits 9b4f323..fd08732); suíte 707 testes verdes, ruff/mypy/tsc/eslint limpos, docker rebuildado e health ok em HEAD fd08732"
       ]
     },
     "testing": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-12T19:45:16Z",
+      "evidence": [
+        "Backend pytest 707/707 verdes (confirmado pelo orquestrador em HEAD fd08732); ruff/mypy limpos; front tsc/eslint limpos; Playwright e2e 37/37 (executado pelo agente implementor, reexecucao isolada estavel); docker api/worker/front rebuildados com health ok"
+      ]
     },
     "traceability": {
-      "status": "not_started"
+      "status": "completed",
+      "updatedAt": "2026-12-12T19:45:18Z",
+      "evidence": [
+        "traceability.md com matriz requisito->implementacao->testes (AC-085..098 concluidos) e checklist; spec §19 atualizada; suítes 707 back / 37 e2e verdes em fd08732"
+      ]
     },
     "codeReview": {
-      "status": "not_started"
+      "status": "in_progress",
+      "updatedAt": "2026-12-12T19:45:19Z",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
     },
     "deployment": {
       "status": "not_started"
@@ -278,6 +291,66 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'implementation' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:14Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Implementacao concluida nos 11 marcos do plano (commits 9b4f323..fd08732); suíte 707 testes verdes, ruff/mypy/tsc/eslint limpos, docker rebuildado e health ok em HEAD fd08732"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:15Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'testing' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:16Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Backend pytest 707/707 verdes (confirmado pelo orquestrador em HEAD fd08732); ruff/mypy limpos; front tsc/eslint limpos; Playwright e2e 37/37 (executado pelo agente implementor, reexecucao isolada estavel); docker api/worker/front rebuildados com health ok"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:17Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'traceability' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:18Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "traceability.md com matriz requisito->implementacao->testes (AC-085..098 concluidos) e checklist; spec §19 atualizada; suítes 707 back / 37 e2e verdes em fd08732"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:19Z",
+      "stage": "codeReview",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
       ]
     }
   ]
