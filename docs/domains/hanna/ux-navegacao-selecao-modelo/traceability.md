@@ -43,7 +43,8 @@
 
 | Item | Justificativa |
 |------|---------------|
-| — | Todos os itens do checklist aplicam-se ou estão listados na matriz. |
+| Teste de concorrência RN-030/AC-094 (testcontainers) | Não implementado (achado R-1 da revisão independente): o invariante de padrão único é coberto por índice único parcial + `FOR UPDATE` com testes unit/integração em `test_models_api.py`/`test_models_service.py`; teste de concorrência real fica como evolução registrada. |
+| Remoção do último modelo (achado R-2) | Deixada a decisão de produto ao dono no gate `codeReview`: bloquear remoção do único modelo (alinhado a RN-031 "sempre há padrão") ou manter a degradação controlada atual (erro orientando `/models`). |
 
 ## 4. Evidências
 

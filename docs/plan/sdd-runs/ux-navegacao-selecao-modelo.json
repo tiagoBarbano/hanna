@@ -10,7 +10,8 @@
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
     "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md",
     "implementationPlan": "docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md",
-    "traceability": "docs/domains/hanna/ux-navegacao-selecao-modelo/traceability.md"
+    "traceability": "docs/domains/hanna/ux-navegacao-selecao-modelo/traceability.md",
+    "independentReview": "docs/domains/hanna/ux-navegacao-selecao-modelo/reviews/ux-navegacao-selecao-modelo-independent-review.md"
   },
   "stages": {
     "specification": {
