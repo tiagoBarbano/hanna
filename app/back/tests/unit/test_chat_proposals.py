@@ -13,8 +13,10 @@ import json
 from hanna.features.chat.proposals import (
     MAX_PROPOSALS_PER_TURN,
     ProposalDraft,
+    _external_detection_schema,
     build_detection_prompt,
     parse_proposals,
+    unknown_tool_names_from_discards,
 )
 
 
@@ -32,6 +34,29 @@ class TestBuildDetectionPrompt:
         # Instrução de segurança: nunca segredos, JSON estrito.
         assert "segredos" in messages[0]["content"]
         assert "JSON" in messages[0]["content"]
+        # Regra de prioridade das ferramentas externas (integracoes-mcp —
+        # validação ao vivo: sem ela o modelo cai em consultar_site).
+        assert "PRIORIDADE DE FERRAMENTAS EXTERNAS" in messages[0]["content"]
+
+    def test_external_tools_priority_and_concrete_example(self) -> None:
+        # Com catálogo, o prompt traz prioridade explícita + exemplo
+        # concreto derivado da primeira ferramenta da lista (REQ-067).
+        messages = build_detection_prompt(
+            user_message="mostre meu perfil do GitHub",
+            assistant_message="Claro.",
+            external_tools=[
+                ("github__get_me", "Perfil do usuário autenticado"),
+                ("github__search_repositories", "Busca repositórios"),
+            ],
+        )
+        system = messages[0]["content"]
+        assert "PRIORIDADE" in system
+        assert "ferramenta_externa" in system
+        # Exemplo usa nome real da lista.
+        assert '"name": "github__get_me"' in system
+        # Catálogo completo presente.
+        assert '- "github__get_me": Perfil do usuário autenticado' in system
+        assert '- "github__search_repositories": Busca repositórios' in system
 
 
 class TestParseProposalsValid:
@@ -428,8 +453,54 @@ class TestExternalToolNameNormalization:
             raw, external_tool_names=self._EXTERNAL
         )
         assert discarded == []
+        # Contrato: {"name": <ferramenta>, "params": {argumentos}} — o
+        # runner lê os argumentos de ``params["params"]``.
         assert proposals[0].params["name"] == "github__search_repositories"
-        assert proposals[0].params["query"] == "hanna"
+        assert proposals[0].params["params"] == {"query": "hanna"}
+        # Justificativa aninhada em ``params`` sobe para o item.
+        assert proposals[0].justification == "pedido"
+
+    def test_tool_name_arg_collision_is_wrapped(self) -> None:
+        # Caso observado ao vivo (criar repositório): o modelo emite
+        # ``action_type=<ferramenta>`` com ``params.name`` sendo um
+        # ARGUMENTO da ferramenta — o nome da ferramenta não pode ser
+        # sobrescrito; os argumentos vão para ``params["params"]``.
+        raw = json.dumps(
+            {
+                "proposals": [
+                    {
+                        "action_type": "github__create_repository",
+                        "params": {"name": "hanna-poc-teste"},
+                    }
+                ]
+            }
+        )
+        proposals, discarded = parse_proposals(
+            raw, external_tool_names=frozenset({"github__create_repository"})
+        )
+        assert discarded == []
+        assert proposals[0].params["name"] == "github__create_repository"
+        assert proposals[0].params["params"] == {"name": "hanna-poc-teste"}
+
+    def test_tool_name_contract_shape_already_nested(self) -> None:
+        # Modelo emite o nome da ferramenta como ``action_type`` mas já
+        # no formato do contrato (``name`` + ``params`` aninhado).
+        raw = json.dumps(
+            {
+                "proposals": [
+                    {
+                        "action_type": "github__get_me",
+                        "params": {"name": "extra", "params": {"x": 1}},
+                    }
+                ]
+            }
+        )
+        proposals, discarded = parse_proposals(
+            raw, external_tool_names=frozenset({"github__get_me"})
+        )
+        assert discarded == []
+        assert proposals[0].params["name"] == "github__get_me"
+        assert proposals[0].params["params"] == {"x": 1}
 
     def test_unknown_name_still_discarded(self) -> None:
         raw = json.dumps(
@@ -449,6 +520,74 @@ class TestExternalToolNameNormalization:
         proposals, discarded = parse_proposals(raw)
         assert proposals == []
         assert discarded
+
+
+class TestUnknownToolNamesFromDiscards:
+    """Extração de nomes citados em descartes de catálogo (reparo)."""
+
+    def test_extracts_action_type_outside_list(self) -> None:
+        # Caso observado ao vivo: modelo emite o nome da ferramenta como
+        # ``action_type`` inexistente.
+        discards = ["tipo de ação fora da lista fechada: 'github__list_repositories'"]
+        assert unknown_tool_names_from_discards(discards) == [
+            "github__list_repositories"
+        ]
+
+    def test_extracts_shallow_validation_name(self) -> None:
+        # Contrato correto mas ``params.name`` fora do catálogo.
+        discards = [
+            "ferramenta externa não disponível: 'nao-existe__qualquer'"
+        ]
+        assert unknown_tool_names_from_discards(discards) == [
+            "nao-existe__qualquer"
+        ]
+
+    def test_ignores_other_discard_reasons(self) -> None:
+        discards = [
+            "title obrigatório (string não vazia)",
+            "params ausente ou não é objeto (criar_tarefa)",
+        ]
+        assert unknown_tool_names_from_discards(discards) == []
+
+    def test_multiple_names_preserve_order(self) -> None:
+        discards = [
+            "tipo de ação fora da lista fechada: 'a__one'",
+            "ferramenta externa não disponível: 'b__two'",
+            "title obrigatório (string não vazia)",
+        ]
+        assert unknown_tool_names_from_discards(discards) == ["a__one", "b__two"]
+
+
+class TestExternalDetectionSchema:
+    """Schema de decoding estruturado com catálogo externo (REQ-067)."""
+
+    def test_enum_reune_tipos_fixos_e_nomes_externos(self) -> None:
+        schema = _external_detection_schema(
+            ["github__get_me", "github__search_repositories"]
+        )
+        enum = (
+            schema["json_schema"]["schema"]["properties"]["proposals"]["items"][
+                "properties"
+            ]["action_type"]["enum"]
+        )
+        # Tipos fixos presentes.
+        assert "ferramenta_externa" in enum
+        assert "criar_tarefa" in enum
+        # Nomes externos presentes (enum é a chave anti-alucinação).
+        assert "github__get_me" in enum
+        assert "github__search_repositories" in enum
+        # Determinístico e sem duplicatas.
+        assert enum == sorted(set(enum))
+
+    def test_schema_structure_strict(self) -> None:
+        schema = _external_detection_schema([])
+        assert schema["type"] == "json_schema"
+        assert schema["json_schema"]["strict"] is True
+        proposals = schema["json_schema"]["schema"]["properties"]["proposals"]
+        assert proposals["maxItems"] == MAX_PROPOSALS_PER_TURN
+        item = proposals["items"]
+        assert item["required"] == ["action_type", "params", "justification"]
+        assert item["additionalProperties"] is False
 
 
 class TestProposalDraft:

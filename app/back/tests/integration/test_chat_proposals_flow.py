@@ -72,7 +72,9 @@ class _FakeInference:
         self._response = response
         self.prompts: list[list[dict[str, str]]] = []
 
-    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[Any]:
+    async def stream(
+        self, messages: list[dict[str, str]], **kwargs: object
+    ) -> AsyncIterator[Any]:
         self.prompts.append(messages)
         yield StreamChunk(text=self._response)
 

@@ -28,7 +28,7 @@ import asyncio
 import contextlib
 import ipaddress
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -87,7 +87,7 @@ from hanna.features.schedules.repository import (
 from hanna.features.schedules.service import ScheduleService
 from hanna.features.tasks.repository import TaskRepository
 from hanna.features.tasks.service import TaskService
-from hanna.inference.client import StreamChunk
+from hanna.inference.client import InferenceError, StreamChunk
 from hanna.main import create_app
 from hanna.shared.db import DatabasePool
 from hanna.shared.security import hash_password
@@ -114,14 +114,46 @@ PUBLIC_IP = ipaddress.ip_address("93.184.216.34")
 
 
 class _FakeInference:
-    """InferenceClient fake: resposta de detecção determinística."""
+    """InferenceClient fake: respostas determinísticas por chamada."""
+
+    def __init__(self, response: str | Sequence[str]) -> None:
+        self._responses = (
+            [response] if isinstance(response, str) else list(response)
+        )
+        self.prompts: list[list[dict[str, str]]] = []
+        self.kwargs: list[dict[str, Any]] = []
+
+    async def stream(
+        self, messages: list[dict[str, str]], **kwargs: Any  # noqa: ANN401
+    ) -> AsyncIterator[Any]:
+        self.prompts.append(messages)
+        self.kwargs.append(kwargs)
+        # Última resposta repetida quando o fake é chamado mais vezes
+        # (ex.: reparo com escolha restrita após nome fora do catálogo).
+        index = min(len(self.prompts) - 1, len(self._responses) - 1)
+        yield StreamChunk(text=self._responses[index])
+
+
+class _StructuredRejectInference:
+    """Rejeita ``response_format`` json_schema (servidor antigo simulado).
+
+    Usado para validar o fallback da detecção estruturada: a primeira
+    chamada com schema levanta ``InferenceError`` e o detector repete o
+    turno sem schema.
+    """
 
     def __init__(self, response: str) -> None:
         self._response = response
         self.prompts: list[list[dict[str, str]]] = []
+        self.structured_calls = 0
 
-    async def stream(self, messages: list[dict[str, str]]) -> AsyncIterator[Any]:
+    async def stream(
+        self, messages: list[dict[str, str]], **kwargs: Any  # noqa: ANN401
+    ) -> AsyncIterator[Any]:
         self.prompts.append(messages)
+        if kwargs.get("response_format"):
+            self.structured_calls += 1
+            raise InferenceError("HTTP 400: response_format não suportado")
         yield StreamChunk(text=self._response)
 
 
@@ -279,9 +311,14 @@ async def _set_permission(
 
 
 def _detector(
-    pool: DatabasePool, response: str
-) -> tuple[ProposalDetector, _FakeInference]:
-    """Detector com guarda de permissões e jobs (composição do worker)."""
+    pool: DatabasePool, response: str | Sequence[str] | _StructuredRejectInference
+) -> tuple[ProposalDetector, Any]:
+    """Detector com guarda de permissões e jobs (composição do worker).
+
+    ``response`` aceita str/sequência (``_FakeInference`` determinístico)
+    ou uma instância de inference já construída (ex.: servidor antigo que
+    rejeita ``response_format`` json_schema).
+    """
     activity_service = ActivityService(ActivityRepository(pool))
     audit = AuditLogRepository(pool)
     approvals = ApprovalService(
@@ -295,7 +332,11 @@ def _detector(
     guard = PermissionGuard(
         tools, permissions, activity_service, audit, approvals
     )
-    inference = _FakeInference(response)
+    inference = (
+        response
+        if not isinstance(response, (str, list, tuple))
+        else _FakeInference(response)
+    )
     detector = ProposalDetector(
         messages=MessageRepository(pool),
         conversations=ConversationService(
@@ -680,6 +721,93 @@ class TestExternalToolDetection:
             )
         assert discarded >= 1
         assert await _external_job(pool, conversation_id) is None
+
+    # Reparo com escolha restrita (validação ao vivo com GitHub MCP: o
+    # modelo emite nome plausível mas inexistente — ex.
+    # ``github__list_repositories``; a segunda inferência, com o catálogo
+    # real e o contexto do turno, escolhe o nome exato).
+    async def test_unknown_tool_name_is_repaired_from_catalog(
+        self, pool: DatabasePool, authed_client: httpx.AsyncClient
+    ) -> None:
+        conversation_id, assistant_message_id = await _create_conversation_with_turn(
+            pool
+        )
+        await _seed_imported(authed_client, "Flow Repair")
+        first = json.dumps(
+            {
+                "proposals": [
+                    {
+                        # Nome inexistente no catálogo (alucinação do
+                        # modelo local pequeno — caso observado ao vivo).
+                        "action_type": "flow-repair__list_weather",
+                        "params": {},
+                        "justification": "Usuário pediu o clima",
+                    }
+                ]
+            }
+        )
+        second = _proposal_response("flow-repair__get_weather", {"city": "Recife"})
+        detector, inference = _detector(pool, [first, second])
+        await detector.run(
+            {
+                "conversation_id": str(conversation_id),
+                "assistant_message_id": str(assistant_message_id),
+            }
+        )
+
+        # Duas inferências: detecção + reparo com escolha restrita.
+        assert len(inference.prompts) == 2
+        # A primeira chamada usa decoding estruturado (enum com o
+        # catálogo real — REQ-067).
+        first_kwargs = inference.kwargs[0]
+        assert first_kwargs.get("response_format", {}).get("type") == "json_schema"
+        enum = (
+            first_kwargs["response_format"]["json_schema"]["schema"]
+            ["properties"]["proposals"]["items"]["properties"]["action_type"]["enum"]
+        )
+        assert "flow-repair__get_weather" in enum
+        # O reparo substitui o descarte: job com o nome REAL do catálogo.
+        job = await _external_job(pool, conversation_id)
+        assert job is not None
+        assert job["payload"]["tool_name"] == "flow-repair__get_weather"
+        assert job["payload"]["tool_params"] == {"city": "Recife"}
+        # Sem descarte órfão do nome inexistente (o reparo ficou registrado
+        # no log estruturado ``chat_proposal_external_name_repaired``).
+        async with pool.connection() as conn:
+            orphan = await conn.fetchval(
+                "SELECT count(*) FROM audit_logs "
+                "WHERE action = 'chat_proposal_discarded' "
+                "AND payload->>'conversation_id' = $1",
+                str(conversation_id),
+            )
+        assert orphan == 0
+
+    # Fallback: servidor de inferência sem suporte a json_schema (llama-
+    # server antigo) rejeita ``response_format``; a detecção repete o
+    # turno sem schema em vez de falhar (REQ-067).
+    async def test_structured_detection_falls_back_without_schema(
+        self, pool: DatabasePool, authed_client: httpx.AsyncClient
+    ) -> None:
+        conversation_id, assistant_message_id = await _create_conversation_with_turn(
+            pool
+        )
+        await _seed_imported(authed_client, "Flow FB")
+        inference = _StructuredRejectInference(
+            _proposal_response("flow-fb__get_weather", {"city": "Recife"})
+        )
+        detector, _ = _detector(pool, inference)
+        await detector.run(
+            {
+                "conversation_id": str(conversation_id),
+                "assistant_message_id": str(assistant_message_id),
+            }
+        )
+
+        assert inference.structured_calls == 1  # tentou o schema uma vez
+        assert len(inference.prompts) == 2  # schema rejeitado + fallback
+        job = await _external_job(pool, conversation_id)
+        assert job is not None
+        assert job["payload"]["tool_name"] == "flow-fb__get_weather"
 
 
 class TestExternalToolExecution:

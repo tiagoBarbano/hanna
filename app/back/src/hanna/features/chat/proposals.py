@@ -21,6 +21,7 @@ descarte.
 # SDD: REQ-040, REQ-041, REQ-044, REQ-045, RN-022, RN-023, AC-058
 # SDD: REQ-067, RN-027, AC-080 (integracoes-mcp — decisão 6)
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -40,9 +41,9 @@ from hanna.features.conversations.service import ConversationService
 from hanna.features.external_sites.service import ExternalSiteService
 from hanna.features.jobs.service import JobService
 from hanna.features.mcp.runner import EXTERNAL_TOOL_CALL_JOB
-from hanna.features.permissions.repository import ToolRepository
+from hanna.features.permissions.repository import McpToolInfo, ToolRepository
 from hanna.features.permissions.service import PermissionGuard, ToolAction
-from hanna.inference.client import InferenceClient
+from hanna.inference.client import InferenceClient, InferenceError
 from hanna.integrations.ssrf import SsrfValidationError, normalize_url
 from hanna.shared.exceptions import ApprovalRequiredError, PermissionDeniedError
 from hanna.shared.logging import get_logger
@@ -106,7 +107,10 @@ _DETECTION_SYSTEM = (
     "cron_expression obrigatórios; instructions, timezone, "
     "external_site_id opcionais), criar_tarefa (params: title obrigatório; "
     "description, priority, due_date opcionais), cadastrar_site (params: "
-    "name e url obrigatórios), consultar_site (params: urls obrigatórios — "
+    "name e url obrigatórios — use cadastrar_site SOMENTE quando o "
+    "usuário quiser cadastrar um site na internet na allowlist; NUNCA "
+    "para criar repositório, projeto, issue ou outros recursos), "
+    "consultar_site (params: urls obrigatórios — "
     "lista de 1 a 3 URLs https://; remember opcional, booleano). "
     "USE consultar_site sempre que o usuário pedir para consultar, "
     "acessar, pesquisar ou trazer conteúdo de um site/página na internet "
@@ -117,6 +121,11 @@ _DETECTION_SYSTEM = (
     '{"proposals": [{"action_type": "consultar_site", '
     '"params": {"urls": ["https://example.com"]}, '
     '"justification": "Usuário pediu o conteúdo da página"}]}. '
+    "PRIORIDADE DE FERRAMENTAS EXTERNAS: quando o final deste prompt "
+    "listar ferramentas externas, elas têm prioridade sobre "
+    "consultar_site — se o pedido puder ser atendido por uma das "
+    "ferramentas listadas, use ferramenta_externa; consultar_site fica "
+    "só para conteúdo geral de sites que essas ferramentas não cobrem. "
     "Sem intenção de ação, responda "
     '{"proposals": []}. Nunca inclua segredos, senhas ou chaves. '
     "Máximo de 2 propostas."
@@ -153,18 +162,51 @@ def build_detection_prompt(
     """
     system = _DETECTION_SYSTEM
     if external_tools:
-        listed = "\n".join(
-            f'- "{name}": {description.strip()[:300]}'
-            for name, description in external_tools
-        )
+        pairs = [
+            (name, description.strip()[:300]) for name, description in external_tools
+        ]
+        listed = "\n".join(f'- "{name}": {desc}' for name, desc in pairs)
+        # Exemplo concreto derivado da lista real (validação ao vivo com
+        # GitHub MCP: sem prioridade explícita e exemplo, o modelo local
+        # pequeno ignora o catálogo e cai em consultar_site).
+        example_name = pairs[0][0]
         system += (
             "\n\nFerramentas externas disponíveis (servidores MCP "
-            "cadastrados pelo dono). Quando o usuário pedir para usar uma "
-            "delas, emita uma proposta com action_type "
-            '"ferramenta_externa" e params {"name": "<nome exato da lista '
-            'abaixo>", "params": {...}} (argumentos da ferramenta; pode ser '
-            "objeto vazio). Use somente os nomes listados abaixo:\n"
+            "cadastrados pelo dono) — têm PRIORIDADE sobre consultar_site: "
+            "se o pedido puder ser atendido por uma delas, emita "
+            "ferramenta_externa em vez de consultar_site. Escolha a "
+            "ferramenta pela DESCRIÇÃO do que ela faz, não pelo nome. Se "
+            "nenhuma descrição corresponder exatamente ao pedido do "
+            "usuário, responda {\"proposals\": []} — é melhor não propor "
+            "nada do que propor uma ferramenta que faz outra coisa. "
+            "Quando o usuário pedir para buscar ou listar recursos "
+            "('busque', 'liste', 'encontre', 'meus X'), prefira "
+            "ferramentas cuja descrição indique busca/localização "
+            "('Find', 'Search', 'List'). "
+            "Exemplo de saída "
+            "para a ferramenta "
+            f'"{example_name}": '
+            '{"proposals": [{"action_type": "ferramenta_externa", '
+            f'"params": {{"name": "{example_name}", "params": {{}}}}, '
+            '"justification": "Usuário pediu essa ação"}]}. '
+            "Quando o pedido trouxer dados (cidade, texto, repositório "
+            "etc.), preencha o segundo params com esses valores. Os nomes "
+            "da lista são EXATOS e fechados: copie um deles integralmente, "
+            "caractere por caractere; NUNCA invente, complete ou acrescente "
+            "nomes parecidos (ex.: se precisa listar/buscar algo e não há "
+            "ferramenta com esse nome exato na lista, não emita proposta "
+            "com nome inventado). Use somente os nomes listados abaixo:\n"
             f"{listed}"
+            "\n\nLembre-se: as ferramentas externas acima têm prioridade; "
+            "escolha pela DESCRIÇÃO do que a ferramenta faz. Cuidado com "
+            "atração de nome: uma ferramenta cujo nome contenha a palavra "
+            "do pedido pode não fazer o que o pedido pede (ex.: 'list X' "
+            "pode listar subitens de X, não X) — confira a descrição "
+            "antes de escolher. Quando o usuário pedir para CRIAR algo "
+            "(repositório, projeto, issue, arquivo), escolha a "
+            "ferramenta de criação ('Create') da lista — não use "
+            "cadastrar_site (é só para sites na allowlist). Responda "
+            "somente com JSON válido."
         )
     return [
         {"role": "system", "content": system},
@@ -177,6 +219,60 @@ def build_detection_prompt(
             ),
         },
     ]
+
+
+def _external_detection_schema(external_names: Sequence[str]) -> dict[str, Any]:
+    """Schema JSON estrito da detecção com catálogo externo (REQ-067).
+
+    O enum de ``action_type`` reúne os tipos fixos + os nomes EXATOS do
+    catálogo. Com decoding por gramática (``response_format``
+    json_schema do llama-server), o modelo fica fisicamente impedido de
+    emitir nomes inexistentes — causa das alucinações observadas na
+    validação ao vivo com GitHub MCP (``github__list_repositories`` em
+    vez de ``github__search_repositories``).
+
+    Args:
+        external_names: nomes das ferramentas externas do catálogo.
+
+    Returns:
+        Valor para ``response_format`` do payload OpenAI-compatível.
+    """
+    action_types = sorted(set(PROPOSAL_ACTION_TYPES) | set(external_names))
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "propostas_chat",
+            "strict": True,
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "proposals": {
+                        "type": "array",
+                        "maxItems": MAX_PROPOSALS_PER_TURN,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "action_type": {
+                                    "type": "string",
+                                    "enum": action_types,
+                                },
+                                "params": {"type": "object"},
+                                "justification": {"type": "string"},
+                            },
+                            "required": [
+                                "action_type",
+                                "params",
+                                "justification",
+                            ],
+                            "additionalProperties": False,
+                        },
+                    }
+                },
+                "required": ["proposals"],
+                "additionalProperties": False,
+            },
+        },
+    }
 
 
 def parse_proposals(
@@ -232,7 +328,9 @@ def parse_proposals(
         # ``ferramenta_externa`` + ``params.name``. Quando o valor é um
         # nome da lista de ferramentas externas, normalizamos para o
         # contrato (sem ampliar a lista fechada — a revalidação plena fica
-        # com o detector/runner).
+        # com o detector/runner). Os argumentos do modelo, que vêm no
+        # nível superior de ``params``, são embrulhados na chave ``params``
+        # do contrato (o runner os lê de ``draft.params["params"]``).
         if (
             isinstance(action_type, str)
             and action_type not in PROPOSAL_ACTION_TYPES
@@ -240,15 +338,34 @@ def parse_proposals(
             and action_type in external_tool_names
         ):
             logger.info("chat_proposal_external_name_normalized")
-            params = item.get("params")
-            normalized_params: dict[str, object] = (
-                dict(params) if isinstance(params, dict) else {}
-            )
-            normalized_params.setdefault("name", action_type)
+            raw_params = item.get("params")
+            original = dict(raw_params) if isinstance(raw_params, dict) else {}
+            inner = original.get("params")
+            if isinstance(inner, dict) and "name" in original:
+                # O modelo já seguiu a forma do contrato (``name`` +
+                # ``params`` aninhado); preserva os argumentos reais.
+                args: dict[str, object] = inner
+            else:
+                # Argumentos no nível superior de ``params`` (observado
+                # ao vivo, ex. create_repository com ``name`` do repo).
+                args = original
+            # Justificativa aninhada em ``params`` sobe para o item
+            # (mesmo fallback do parse estrito).
+            nested_justification = args.get("justification")
+            if (
+                isinstance(nested_justification, str)
+                and not isinstance(item.get("justification"), str)
+            ):
+                args = {
+                    key: value
+                    for key, value in args.items()
+                    if key != "justification"
+                }
+                item = {**item, "justification": nested_justification}
             item = {
                 **item,
                 "action_type": "ferramenta_externa",
-                "params": normalized_params,
+                "params": {"name": action_type, "params": args},
             }
             action_type = "ferramenta_externa"
         if not isinstance(action_type, str) or action_type not in (
@@ -435,6 +552,36 @@ def _non_empty_str(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+# Descartes que citam um nome de ferramenta externa inexistente (duas
+# origens: ``action_type`` fora da lista fechada — caso observado ao vivo
+# com GitHub MCP, quando o modelo emite o nome da ferramenta diretamente
+# — e ``params.name`` fora do catálogo na validação superficial).
+_UNKNOWN_TOOL_DISCARD_RE = re.compile(
+    r"(?:tipo de ação fora da lista fechada: |ferramenta externa não disponível: )"
+    r"'(?P<name>.+)'"
+)
+
+
+def unknown_tool_names_from_discards(discarded: Sequence[str]) -> list[str]:
+    """Extrai nomes de ferramentas citados em descartes de catálogo.
+
+    Usada pelo reparo com escolha restrita (``_repair_external_tool_name``)
+    para identificar propostas cujo nome de ferramenta externa não existe
+    no catálogo — o modelo deve então escolher um nome real.
+    """
+    names: list[str] = []
+    for reason in discarded:
+        match = _UNKNOWN_TOOL_DISCARD_RE.search(reason)
+        if match is not None:
+            names.append(match.group("name"))
+    return names
+
+
+def _is_unknown_tool_discard(reason: str) -> bool:
+    """``True`` quando o descarte cita um nome de ferramenta inexistente."""
+    return _UNKNOWN_TOOL_DISCARD_RE.search(reason) is not None
+
+
 class ProposalDetector:
     """Handler do job ``chat_proposal_detect`` (registrado no worker).
 
@@ -507,9 +654,36 @@ class ProposalDetector:
             ],
         )
         chunks: list[str] = []
-        async for chunk in self._inference.stream(prompt):
-            if chunk.text is not None:
-                chunks.append(chunk.text)
+        # Detecção estruturada quando há catálogo externo (REQ-067): o
+        # enum de ``action_type`` (tipos fixos + nomes reais) com decoding
+        # por gramática impede nomes inexistentes — causa das alucinações
+        # observadas na validação ao vivo com GitHub MCP. Fallback:
+        # servidores sem suporte a json_schema repetem o turno sem ele.
+        # ``temperature=0``: classificação determinística (reproduzível
+        # na validação; a geração do assistente mantém a amostragem dela).
+        stream_kwargs: dict[str, Any] = {"temperature": 0.0}
+        if external_tools:
+            stream_kwargs["response_format"] = _external_detection_schema(
+                [item.tool.name for item in external_tools]
+            )
+        try:
+            async for chunk in self._inference.stream(prompt, **stream_kwargs):
+                if chunk.text is not None:
+                    chunks.append(chunk.text)
+        except InferenceError:
+            if "response_format" not in stream_kwargs:
+                raise
+            logger.warning(
+                "chat_proposal_structured_detection_fallback",
+                conversation_id=str(conversation_id),
+                reason="response_format json_schema rejeitado pelo servidor",
+            )
+            chunks = []
+            async for chunk in self._inference.stream(
+                prompt, temperature=0.0
+            ):
+                if chunk.text is not None:
+                    chunks.append(chunk.text)
         raw = "".join(chunks)
 
         proposals, discarded = parse_proposals(
@@ -520,6 +694,39 @@ class ProposalDetector:
                 else None
             ),
         )
+        # Reparo com escolha restrita de nome de ferramenta externa
+        # (validação ao vivo com GitHub MCP: o modelo emite nomes
+        # plausíveis mas inexistentes — ex. ``github__list_repositories``
+        # em vez de ``github__search_repositories``). Uma segunda
+        # inferência com o catálogo real permite ao modelo escolher o
+        # nome exato com contexto semântico; o casamento difuso por
+        # string foi rejeitado porque remapearia ações silenciosamente
+        # (ex. ``delete_branch`` -> ``create_branch``). Decisão 6: a
+        # revalidação plena do runner permanece na execução (V-06).
+        if discarded and external_tools:
+            unknown_names = unknown_tool_names_from_discards(discarded)
+            if unknown_names:
+                repaired = await self._repair_external_tool_name(
+                    unknown_names=unknown_names,
+                    user_content=user_content,
+                    assistant_content=assistant.content,
+                    external_tools=external_tools,
+                )
+                if repaired:
+                    # O reparo substitui o descarte pelo nome correto
+                    # (log próprio de auditoria, sem cartão/descarte órfão).
+                    discarded = [
+                        reason
+                        for reason in discarded
+                        if not _is_unknown_tool_discard(reason)
+                    ]
+                    proposals.extend(repaired)
+                    logger.info(
+                        "chat_proposal_external_name_repaired",
+                        conversation_id=str(conversation_id),
+                        requested=unknown_names,
+                        repaired=[str(item.params.get("name")) for item in repaired],
+                    )
         for reason in discarded:
             await self._record_discard(
                 conversation_id=conversation_id,
@@ -570,6 +777,67 @@ class ProposalDetector:
                     user_content if draft.action_type == "consultar_site" else None
                 ),
             )
+
+    async def _repair_external_tool_name(
+        self,
+        *,
+        unknown_names: list[str],
+        user_content: str,
+        assistant_content: str,
+        external_tools: Sequence[McpToolInfo],
+    ) -> list[ProposalDraft]:
+        """Segunda inferência com escolha restrita no catálogo real.
+
+        Quando o modelo emite um nome de ferramenta externa inexistente
+        (observado ao vivo com GitHub MCP), uma nova inferência curta com
+        o catálogo completo e o contexto do turno permite escolher o nome
+        exato. Só são aceitas propostas ``ferramenta_externa`` cujo nome
+        esteja na lista fechada; sem atalhos difusos por string (o
+        casamento aproximado remapearia ações silenciosamente).
+
+        Returns:
+            Propostas reparadas (possivelmente vazia se o modelo não
+            encontrar ferramenta adequada — o descarte original permanece).
+        """
+        listed = "\n".join(
+            f'- "{item.tool.name}": {item.tool.description.strip()[:300]}'
+            for item in external_tools
+        )
+        unknown_text = ", ".join(f"'{name}'" for name in unknown_names)
+        system = (
+            "Uma proposta anterior pediu ferramentas externas cujos nomes "
+            f"não existem no catálogo: {unknown_text}. Reavalie o pedido "
+            "usando SOMENTE os nomes EXATOS da lista abaixo, copiados "
+            "integralmente; nunca invente nem complete nomes. Se nenhuma "
+            "ferramenta atender ao pedido, responda "
+            '{"proposals": []}. Responda somente com JSON válido no '
+            "formato: "
+            '{"proposals": [{"action_type": "ferramenta_externa", '
+            '"params": {"name": "<nome exato da lista>", "params": {...}}, '
+            '"justification": "..."}]}. No segundo "params" van os '
+            "argumentos do pedido (objeto vazio quando não houver).\n"
+            f"Ferramentas externas (nomes exatos):\n{listed}"
+        )
+        prompt = [
+            {"role": "system", "content": system},
+            {
+                "role": "user",
+                "content": (
+                    f"Usuário pediu: {user_content}\n"
+                    f"Assistente respondeu: {assistant_content[:600]}"
+                ),
+            },
+        ]
+        chunks: list[str] = []
+        async for chunk in self._inference.stream(prompt, temperature=0.0):
+            if chunk.text is not None:
+                chunks.append(chunk.text)
+        raw = "".join(chunks)
+        proposals, _ = parse_proposals(
+            raw,
+            external_tool_names=frozenset(item.tool.name for item in external_tools),
+        )
+        return [item for item in proposals if item.action_type == "ferramenta_externa"]
 
     async def _handle_external_tool(
         self,
