@@ -7,6 +7,7 @@
 - ``anthropic`` (Marco 5) — contrato ``/v1/messages``.
 """
 
+from hanna.inference.adapters.anthropic import ANTHROPIC_VERSION, AnthropicAdapter
 from hanna.inference.adapters.base import (
     InferenceError,
     InferenceUsage,
@@ -21,6 +22,8 @@ from hanna.inference.adapters.base import (
 from hanna.inference.adapters.openai_compatible import OpenAICompatibleAdapter
 
 __all__ = [
+    "ANTHROPIC_VERSION",
+    "AnthropicAdapter",
     "InferenceError",
     "InferenceUsage",
     "NonLoopbackEndpointError",
