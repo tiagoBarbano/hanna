@@ -102,6 +102,30 @@ export const modelTestResponseSchema = z.object({
 
 export type ModelTestResponse = z.infer<typeof modelTestResponseSchema>;
 
+/** Device flow GitHub do preset Copilot (REQ-080 — Marco 10). */
+export const copilotConnectResponseSchema = z.object({
+  model_id: z.string(),
+  user_code: z.string(),
+  verification_uri: z.string(),
+  interval: z.number(),
+  expires_in: z.number(),
+});
+
+export type CopilotConnectResponse = z.infer<typeof copilotConnectResponseSchema>;
+
+export const copilotConnectionResponseSchema = z.object({
+  state: z.enum(["pending", "authorized", "expired", "error"]),
+  model_id: z.string().nullable(),
+  user_code: z.string().nullable(),
+  verification_uri: z.string().nullable(),
+  interval: z.number().nullable(),
+  expires_in: z.number().nullable(),
+  detail: z.string().nullable(),
+  github_token_expires_at: z.string().nullable(),
+});
+
+export type CopilotConnectionResponse = z.infer<typeof copilotConnectionResponseSchema>;
+
 const apiBaseUrl = process.env["NEXT_PUBLIC_API_BASE_URL"] ?? "/api/v1";
 const client = createApiClient({ baseUrl: apiBaseUrl });
 
@@ -134,4 +158,17 @@ export function getModelUsage(modelId: string): Promise<ModelUsageResponse> {
 
 export function testModelConnection(modelId: string): Promise<ModelTestResponse> {
   return client.post(`/models/${modelId}/test`, modelTestResponseSchema);
+}
+
+// SDD: REQ-080, RNF-019, AC-097, QA-002, QA-003
+/** Inicia a conexão GitHub de um modelo Copilot (device flow). */
+export function copilotConnect(modelId: string): Promise<CopilotConnectResponse> {
+  return client.post("/models/copilot/connect", copilotConnectResponseSchema, {
+    model_id: modelId,
+  });
+}
+
+/** Um poll do grant do device flow (a UI faz o polling periódico). */
+export function copilotConnection(): Promise<CopilotConnectionResponse> {
+  return client.get("/models/copilot/connection", copilotConnectionResponseSchema);
 }

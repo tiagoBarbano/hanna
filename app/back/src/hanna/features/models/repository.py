@@ -183,6 +183,29 @@ class ModelRepository:
             "SELECT id FROM inference_models WHERE id = $1 FOR UPDATE", model_id
         )
 
+    async def set_github_token(
+        self,
+        conn: asyncpg.Connection,
+        *,
+        model_id: UUID,
+        github_token_encrypted: str,
+        github_token_expires_at: datetime | None,
+    ) -> None:
+        """Vincula o token GitHub criptografado à linha do modelo (QA-003).
+
+        Nunca recebe nem retorna texto claro (RNF-019); chamado apenas
+        pelo device flow após criptografar no vault dedicado.
+        """
+        await conn.execute(
+            "UPDATE inference_models"
+            " SET github_token_encrypted = $2, github_token_expires_at = $3,"
+            " updated_at = now()"
+            " WHERE id = $1",
+            model_id,
+            github_token_encrypted,
+            github_token_expires_at,
+        )
+
     async def clear_default(self, conn: asyncpg.Connection) -> None:
         """Remove a marcação de padrão de qualquer modelo (RN-030)."""
         await conn.execute(

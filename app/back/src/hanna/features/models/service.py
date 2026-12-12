@@ -387,7 +387,21 @@ class ModelsService:
             detalhe claro (sem exceção): o teste informa, não derruba.
         """
         model = await self.get_model(model_id)
-        api_key = self._decrypt_secret(model)
+        # QA-003: modelo Copilot autentica com o token GitHub vinculado à
+        # linha; sem conexão, o teste informa o caminho (não derruba).
+        if model.provider == "copilot" and model.github_token_encrypted is None:
+            detail = (
+                "O modelo Copilot requer conexão com GitHub: use o botão "
+                "\"Conectar com GitHub\" em /models antes de testar."
+            )
+            await self._audit.record(
+                actor="user",
+                action=MODEL_CONNECTION_TESTED_ACTION,
+                target=str(model_id),
+                payload={"name": model.name, "ok": False},
+            )
+            return False, detail, None
+        api_key = self._resolve_test_credential(model)
         started = time.monotonic()
         ok = True
         detail = "Conexão OK: geração mínima respondida."
@@ -497,6 +511,17 @@ class ModelsService:
                 "chave e configure-a para prosseguir."
             )
         return self._vault.encrypt(secret)
+
+    def _resolve_test_credential(self, model: ModelRecord) -> str | None:
+        """Credencial do teste de conexão (QA-003 — Copilot usa token GitHub)."""
+        if model.github_token_encrypted is not None:
+            if not self._vault.available:
+                raise ModelVaultUnavailableError(
+                    "HANNA_MODELS_CREDENTIAL_KEY ausente: não é possível usar "
+                    "o token GitHub salvo no modelo (fail-closed — RNF-019)."
+                )
+            return self._vault.decrypt(model.github_token_encrypted)
+        return self._decrypt_secret(model)
 
     def _decrypt_secret(self, model: ModelRecord) -> str | None:
         """Decriptografa a chave salva do modelo (None quando ausente)."""

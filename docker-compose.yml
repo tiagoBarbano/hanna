@@ -63,6 +63,14 @@ services:
       # python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
       HANNA_MCP_SERVER_ENABLED: ${HANNA_MCP_SERVER_ENABLED:-false}
       HANNA_MCP_CREDENTIAL_KEY: ${HANNA_MCP_CREDENTIAL_KEY:-}
+      # Registry de modelos (ux-navegacao-selecao-modelo): chave Fernet
+      # dedicada para chaves de API de modelos e tokens GitHub do Copilot
+      # (RNF-017/019); sem a chave, segredos e device flow são fail-closed.
+      HANNA_MODELS_CREDENTIAL_KEY: ${HANNA_MODELS_CREDENTIAL_KEY:-}
+      # Device flow GitHub Copilot (REQ-080): opt-in dedicado de egress de
+      # autenticação (fail-closed) + client ID público do app do dono.
+      HANNA_COPILOT_DEVICE_FLOW_ENABLED: ${HANNA_COPILOT_DEVICE_FLOW_ENABLED:-false}
+      HANNA_COPILOT_GITHUB_CLIENT_ID: ${HANNA_COPILOT_GITHUB_CLIENT_ID:-}
     volumes:
       - hanna_backups:/var/backups/hanna:ro
     depends_on:
@@ -118,6 +126,10 @@ services:
       # MCP (integracoes-mcp): o runner de external_tool_call descriptografa
       # a credencial do conector no instante da execução (REQ-068/V-06).
       HANNA_MCP_CREDENTIAL_KEY: ${HANNA_MCP_CREDENTIAL_KEY:-}
+      # Registry de modelos (ux-navegacao-selecao-modelo): a fábrica do
+      # turno descriptografa a chave de API / token GitHub do modelo
+      # selecionado (RNF-017/019; RN-033/RN-037).
+      HANNA_MODELS_CREDENTIAL_KEY: ${HANNA_MODELS_CREDENTIAL_KEY:-}
       HANNA_EXTERNAL_MAX_RETRIES: ${HANNA_EXTERNAL_MAX_RETRIES:-2}
       HANNA_EXTERNAL_MAX_RESPONSE_BYTES: ${HANNA_EXTERNAL_MAX_RESPONSE_BYTES:-1048576}
       HANNA_EXTERNAL_MIN_REQUEST_INTERVAL_SECONDS: ${HANNA_EXTERNAL_MIN_REQUEST_INTERVAL_SECONDS:-2.0}

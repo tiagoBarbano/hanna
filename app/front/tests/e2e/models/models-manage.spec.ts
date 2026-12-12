@@ -113,3 +113,41 @@ test("remoção do modelo padrão é bloqueada com orientação", async ({ page 
   await helperItem.getByRole("button", { name: `Remover ${helperName}` }).click();
   await expect(helperItem).toBeHidden();
 });
+
+test("modelo Copilot oferece conexão GitHub com gating fail-closed", async ({
+  page,
+}) => {
+  // SDD: REQ-080, AC-097, QA-002 (opt-in desligado → mensagem clara)
+  const suffix = uniqueSuffix();
+  const name = `copilot-e2e-${suffix}`;
+  const displayName = `Copilot E2E ${suffix}`;
+
+  // Arrange — cadastro de modelo do preset GitHub Copilot (AC-096).
+  await page.goto("/models");
+  await page.getByRole("button", { name: "Novo modelo" }).click();
+  await page.getByLabel("Preset de provedor").selectOption("copilot");
+  await page.getByLabel("Nome interno").fill(name);
+  await page.getByLabel("Nome de exibição").fill(displayName);
+  await page.getByRole("button", { name: "Cadastrar" }).click();
+
+  const item = page.getByRole("listitem").filter({ hasText: displayName });
+  await expect(item).toBeVisible();
+
+  // Assert — botão de conexão disponível para o provedor Copilot.
+  const connectButton = item.getByRole("button", {
+    name: `Conectar ${displayName} com GitHub`,
+  });
+  await expect(connectButton).toBeVisible();
+
+  // Act — clique com o opt-in de device flow DESLIGADO no ambiente de
+  // teste (default fail-closed; o completo fluxo com GitHub real exige
+  // autorização humana e está coberto nos testes de backend).
+  await connectButton.click();
+
+  // Assert — mensagem clara orientando a ativação explícita (AC-097).
+  await expect(page.locator("main p[role='alert']")).toContainText(/desativada/i);
+
+  // Cleanup — remove o modelo de teste (sem conversas em uso).
+  await item.getByRole("button", { name: `Remover ${displayName}` }).click();
+  await expect(item).toBeHidden();
+});

@@ -22,6 +22,8 @@ import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  copilotConnect,
+  copilotConnection,
   createModel,
   deleteModel,
   getModelUsage,
@@ -29,6 +31,7 @@ import {
   listModels,
   testModelConnection,
   updateModel,
+  type CopilotConnectResponse,
   type ModelPresetResponse,
   type ModelResponse,
 } from "@/features/models/models.api";
@@ -75,10 +78,14 @@ interface TestResult {
  * genérico, listagem com uso por conversas, marcação de padrão, teste
  * de conexão e remoção com aviso das conversas afetadas.
  *
- * Segredos nunca aparecem em texto claro (RNF-017): a UI só exibe
+ * Modelos Copilot ganham a conexão GitHub via device flow (REQ-080,
+ * AC-097): botão "Conectar com GitHub" com polling do grant e gating
+ * fail-closed quando o opt-in de egress está desligado.
+ *
+ * Segredos nunca aparecem em texto claro (RNF-017/019): a UI só exibe
  * indicadores (`has_api_key`/`has_github_token`).
  */
-// SDD: REQ-072, REQ-073, REQ-078, REQ-079, RNF-017, AC-086, AC-093, AC-094, AC-096
+// SDD: REQ-072, REQ-073, REQ-078, REQ-079, REQ-080, RNF-017, AC-086, AC-093, AC-094, AC-096, AC-097
 export function ModelsView() {
   const router = useRouter();
   const [models, setModels] = useState<ModelResponse[]>([]);
@@ -113,6 +120,15 @@ export function ModelsView() {
   const [deleteUsage, setDeleteUsage] = useState<string | null>(null);
   /** Modelo aguardando confirmação de remoção (painel de realocação). */
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
+
+  // Device flow GitHub do preset Copilot (REQ-080 — Marco 10).
+  // SDD: REQ-080, RNF-019, AC-097, QA-002, QA-003
+  const [connectingId, setConnectingId] = useState<string | null>(null);
+  const [connectInfo, setConnectInfo] = useState<CopilotConnectResponse | null>(null);
+  const [connectState, setConnectState] = useState<
+    "pending" | "authorized" | "expired" | "error"
+  >("pending");
+  const [connectDetail, setConnectDetail] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -339,6 +355,90 @@ export function ModelsView() {
     }
   }
 
+  /** Inicia o device flow GitHub de um modelo Copilot (REQ-080). */
+  async function handleCopilotConnect(model: ModelResponse) {
+    setConnectingId(model.id);
+    try {
+      const info = await copilotConnect(model.id);
+      setConnectInfo(info);
+      setConnectState("pending");
+      setConnectDetail(null);
+      setError(null);
+    } catch (err: unknown) {
+      setConnectingId(null);
+      if (err instanceof ApiError && err.code === "device_flow_disabled") {
+        // AC-097: opt-in desligado → mensagem clara (fail-closed).
+        setError(
+          "A conexão com GitHub está desativada no servidor: ative " +
+            "explicitamente HANNA_COPILOT_DEVICE_FLOW_ENABLED=true para " +
+            "permitir a conexão com github.com.",
+        );
+      } else {
+        setError(
+          err instanceof ApiError
+            ? `Não foi possível iniciar a conexão: ${err.detail}`
+            : "Não foi possível iniciar a conexão.",
+        );
+      }
+    }
+  }
+
+  /** Fecha o painel do device flow (conexão reiniciada — QA-002). */
+  function closeConnectPanel() {
+    setConnectInfo(null);
+    setConnectState("pending");
+    setConnectDetail(null);
+  }
+
+  // Polling do grant do device flow (um poll por chamada; a UI agenda o
+  // intervalo informado pelo GitHub). Estados: pending/authorized/expired/
+  // error (plano §1.4).
+  useEffect(() => {
+    if (connectInfo === null || connectState !== "pending") {
+      return;
+    }
+    let active = true;
+    const delayMs = Math.max(connectInfo.interval, 5) * 1000;
+    const timer = setInterval(() => {
+      void (async () => {
+        try {
+          const result = await copilotConnection();
+          if (!active) {
+            return;
+          }
+          if (result.state === "authorized") {
+            setConnectState("authorized");
+            setNotice(
+              "GitHub conectado. Os turnos deste modelo autenticam com o token.",
+            );
+            await load();
+          } else if (result.state === "expired" || result.state === "error") {
+            setConnectState(result.state);
+            setConnectDetail(result.detail);
+          }
+          // "pending": mantém o polling.
+        } catch (err: unknown) {
+          if (!active) {
+            return;
+          }
+          if (err instanceof ApiError && err.code === "no_pending_connection") {
+            // QA-002: grant consumido/reiniciado — mensagem clara.
+            setConnectState("error");
+            setConnectDetail(
+              "A conexão foi reiniciada ou já concluída. Inicie novamente.",
+            );
+            return;
+          }
+          // Falha transitória: o backend preserva o grant; segue no intervalo.
+        }
+      })();
+    }, delayMs);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [connectInfo, connectState, load]);
+
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 space-y-5 p-4 md:p-6">
       <PageHeader
@@ -533,6 +633,22 @@ export function ModelsView() {
                           Padrão
                         </Button>
                       )}
+                      {model.provider === "copilot" && (
+                        <Button
+                          variant="outline"
+                          size="xs"
+                          aria-label={`Conectar ${model.display_name} com GitHub`}
+                          disabled={connectingId === model.id}
+                          onClick={() => void handleCopilotConnect(model)}
+                        >
+                          {connectingId === model.id ? (
+                            <Loader2 className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <Cable aria-hidden="true" />
+                          )}
+                          Conectar com GitHub
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
                         size="xs"
@@ -584,6 +700,61 @@ export function ModelsView() {
                         {testResult.ok ? "Conexão OK" : "Falha na conexão"} —{" "}
                         {testResult.detail}
                       </p>
+                    )}
+
+                    {connectInfo !== null && connectInfo.model_id === model.id && (
+                      <div
+                        role="status"
+                        aria-label="Conexão GitHub"
+                        className="space-y-2 rounded-lg border p-3 text-xs"
+                      >
+                        {connectState === "pending" && (
+                          <>
+                            <p className="font-medium">
+                              Aguardando autorização no GitHub…
+                            </p>
+                            <p>
+                              Acesse{" "}
+                              <a
+                                href={connectInfo.verification_uri}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline"
+                              >
+                                {connectInfo.verification_uri}
+                              </a>{" "}
+                              e informe o código{" "}
+                              <span className="font-mono font-semibold">
+                                {connectInfo.user_code}
+                              </span>
+                              .
+                            </p>
+                          </>
+                        )}
+                        {connectState === "authorized" && (
+                          <p className="text-emerald-700 dark:text-emerald-400">
+                            GitHub conectado.
+                          </p>
+                        )}
+                        {(connectState === "expired" || connectState === "error") && (
+                          <p className="text-destructive">
+                            {connectDetail ?? "A conexão não foi concluída."}
+                          </p>
+                        )}
+                        <div className="flex gap-2">
+                          {(connectState === "expired" || connectState === "error") && (
+                            <Button
+                              size="xs"
+                              onClick={() => void handleCopilotConnect(model)}
+                            >
+                              Tentar novamente
+                            </Button>
+                          )}
+                          <Button size="xs" variant="ghost" onClick={closeConnectPanel}>
+                            Fechar
+                          </Button>
+                        </div>
+                      </div>
                     )}
 
                     {deleteUsage !== null && deleteConfirmId === model.id && (

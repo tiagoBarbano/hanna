@@ -158,3 +158,46 @@ class ModelTestResponse(BaseModel):
     ok: bool
     detail: str
     latency_ms: int | None = None
+
+
+# ------------------------------------------------------------- device flow
+# SDD: REQ-080, RNF-019, AC-097, QA-002, QA-003
+
+
+class CopilotConnectRequest(BaseModel):
+    """Corpo de início do device flow (QA-003 — modelo Copilot já cadastrado)."""
+
+    model_id: UUID = Field(
+        description="Modelo de provedor ``copilot`` já cadastrado — a "
+        "conexão só existe a partir dele.",
+    )
+
+
+class CopilotConnectResponse(BaseModel):
+    """Device code solicitado ao GitHub (sem segredo — QA-002)."""
+
+    model_id: UUID
+    user_code: str = Field(description="Código digitado pelo dono no GitHub.")
+    verification_uri: str = Field(
+        description="URI de verificação aberta no navegador do dono."
+    )
+    interval: int = Field(description="Segundos entre polls do grant.")
+    expires_in: int = Field(description="Segundos restantes do device code.")
+
+
+class CopilotConnectionResponse(BaseModel):
+    """Estado de um poll do grant (estados do plano §1.4 — sem token)."""
+
+    state: Literal["pending", "authorized", "expired", "error"]
+    model_id: UUID | None = None
+    user_code: str | None = None
+    verification_uri: str | None = None
+    interval: int | None = None
+    expires_in: int | None = Field(
+        default=None, description="Segundos restantes do pendente."
+    )
+    detail: str | None = None
+    github_token_expires_at: datetime | None = Field(
+        default=None,
+        description="Expiração do token persistido (RN-037; em authorized).",
+    )

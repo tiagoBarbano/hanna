@@ -80,6 +80,7 @@ from hanna.features.mcp.vault import McpVault
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.router import router as memories_router
 from hanna.features.memory.service import MemoryService
+from hanna.features.models.device_flow import CopilotDeviceFlow
 from hanna.features.models.repository import ModelRepository
 from hanna.features.models.router import router as models_router
 from hanna.features.models.seed import seed_env_model
@@ -152,6 +153,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with session_manager.run():
             yield
     finally:
+        copilot_device_flow: CopilotDeviceFlow | None = getattr(
+            app.state, "copilot_device_flow", None
+        )
+        if copilot_device_flow is not None:
+            await copilot_device_flow.aclose()
         inference_client: InferenceClient | None = getattr(
             app.state, "inference_client", None
         )
@@ -410,6 +416,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         vault=models_vault,
         allow_non_loopback=settings.inference_allow_non_loopback,
     )
+    # Device flow GitHub do preset Copilot (REQ-080 — Marco 10): grant
+    # pendente em memória (QA-002), token criptografado na linha do modelo
+    # (QA-003/RNF-019), opt-in dedicado de egress de autenticação
+    # (fail-closed; separado do desvio de inferência RN-034).
+    # SDD: REQ-080, RNF-019, RN-037, AC-097, QA-002, QA-003
+    # SDD: REQ-080, RNF-019, RN-037, AC-097, QA-002, QA-003
+    copilot_device_flow = CopilotDeviceFlow(
+        pool,
+        repository=ModelRepository(pool),
+        audit=audit_repository,
+        vault=models_vault,
+        client_id=settings.copilot_github_client_id,
+        enabled=settings.copilot_device_flow_enabled,
+    )
 
     app = FastAPI(
         title="HANNA API",
@@ -455,6 +475,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.inference_client = inference_client
     app.state.models_service = models_service
     app.state.models_vault = models_vault
+    app.state.copilot_device_flow = copilot_device_flow
     app.state.mcp_token_service = mcp_token_service
     app.state.mcp_admin_service = mcp_admin_service
     app.state.mcp_connector_service = mcp_connector_service

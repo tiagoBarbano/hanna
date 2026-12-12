@@ -29,6 +29,7 @@ O adaptador é escolhido pelo ``protocol`` do modelo (RN-036).
 import hashlib
 from collections import OrderedDict
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Protocol
 from uuid import UUID
 
@@ -38,6 +39,7 @@ from hanna.inference.adapters import (
     InferenceError,
     OpenAICompatibleAdapter,
     ProtocolAdapter,
+    TokenInvalidError,
 )
 from hanna.inference.client import InferenceClient
 from hanna.shared.db import DatabasePool
@@ -172,8 +174,8 @@ class ModelClientFactory:
 
     async def _client_for_record(self, record: ModelRecord) -> InferenceClient:
         """Cliente cacheado do modelo (LRU + invalidação por fingerprint)."""
-        api_key = self._decrypt_key(record)
-        key = _cache_key(record, api_key)
+        credential = self._resolve_credential(record)
+        key = _cache_key(record, credential)
         cached = self._cache.get(key)
         if cached is not None:
             self._cache.move_to_end(key)
@@ -184,7 +186,7 @@ class ModelClientFactory:
         client = self._client_factory(
             record.base_url,
             model=record.name,
-            api_key=api_key,
+            api_key=credential,
             adapter=adapter_for_protocol(record.protocol),
             timeout_seconds=self._timeout,
             connect_timeout_seconds=self._connect_timeout,
@@ -198,6 +200,34 @@ class ModelClientFactory:
             _, evicted = self._cache.popitem(last=False)
             await self._close(evicted)
         return client
+
+    def _resolve_credential(self, record: ModelRecord) -> str | None:
+        """Credencial bearer do modelo (QA-003/RN-037).
+
+        Modelos Copilot autenticam com o **token GitHub** vinculado à
+        linha (criptografado, com expiração — RNF-019); demais modelos,
+        com a chave de API. Token expirado localmente → erro claro
+        orientando reconectar em ``/models`` (sem reautenticação
+        silenciosa nem fallback — RN-037).
+        """
+        # SDD: REQ-080, RNF-019, RN-037, QA-003
+        if record.github_token_encrypted is not None:
+            if not self._vault.available:
+                raise InferenceError(
+                    "HANNA_MODELS_CREDENTIAL_KEY ausente: o modelo selecionado "
+                    "possui token GitHub salvo e não é possível usá-lo "
+                    "(fail-closed — RNF-019)."
+                )
+            if record.github_token_expires_at is not None and (
+                record.github_token_expires_at <= datetime.now(UTC)
+            ):
+                raise TokenInvalidError(
+                    "Token do GitHub expirado: reconecte-se em /models "
+                    "(botão \"Conectar com GitHub\" do modelo Copilot — "
+                    "RN-037)."
+                )
+            return self._vault.decrypt(record.github_token_encrypted)
+        return self._decrypt_key(record)
 
     def _decrypt_key(self, record: ModelRecord) -> str | None:
         """Chave de API do modelo (fail-closed RNF-017 sem vault)."""

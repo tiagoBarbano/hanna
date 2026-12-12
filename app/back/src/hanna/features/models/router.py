@@ -13,9 +13,16 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 
-from hanna.features.models.dependencies import get_models_service
+from hanna.features.models.dependencies import (
+    get_copilot_device_flow,
+    get_models_service,
+)
+from hanna.features.models.device_flow import CopilotDeviceFlow
 from hanna.features.models.dto import (
     AffectedConversation,
+    CopilotConnectionResponse,
+    CopilotConnectRequest,
+    CopilotConnectResponse,
     ModelCreateRequest,
     ModelListResponse,
     ModelPresetListResponse,
@@ -77,6 +84,68 @@ async def list_model_presets() -> ModelPresetListResponse:
             for p in presets
         ],
         total=len(presets),
+    )
+
+
+# ---------------------------------------------------------------- device flow
+# --------------------------------------------------------------------- models
+
+
+@router.post(
+    "/models/copilot/connect",
+    response_model=CopilotConnectResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Inicia conexão GitHub Copilot (device flow)",
+    responses={
+        401: {"description": "Sem sessão válida"},
+        400: {"description": "Modelo não é Copilot"},
+        403: {"description": "Opt-in de device flow desligado"},
+        404: {"description": "Modelo não encontrado"},
+        502: {"description": "Falha transitória com o GitHub"},
+        503: {"description": "Client ID do GitHub não configurado"},
+    },
+)
+async def copilot_connect(
+    body: CopilotConnectRequest,
+    device_flow: CopilotDeviceFlow = Depends(get_copilot_device_flow),
+) -> CopilotConnectResponse:
+    """Solicita device code ao GitHub (REQ-080; QA-002/QA-003)."""
+    info = await device_flow.start_connect(body.model_id)
+    return CopilotConnectResponse(
+        model_id=info.model_id,
+        user_code=info.user_code,
+        verification_uri=info.verification_uri,
+        interval=info.interval,
+        expires_in=info.expires_in,
+    )
+
+
+@router.get(
+    "/models/copilot/connection",
+    response_model=CopilotConnectionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Poll do grant do device flow Copilot",
+    responses={
+        401: {"description": "Sem sessão válida"},
+        404: {"description": "Nenhuma conexão pendente (QA-002)"},
+        502: {"description": "Falha transitória com o GitHub"},
+    },
+)
+async def copilot_connection(
+    device_flow: CopilotDeviceFlow = Depends(get_copilot_device_flow),
+) -> CopilotConnectionResponse:
+    """Um poll por chamada; em ``authorized`` persiste token criptografado
+    (QA-003/RNF-019). Respostas nunca contêm o token."""
+    result = await device_flow.poll_connection()
+    return CopilotConnectionResponse(
+        state=result.state,  # type: ignore[arg-type]
+        model_id=result.model_id,
+        user_code=result.user_code,
+        verification_uri=result.verification_uri,
+        interval=result.interval,
+        expires_in=result.expires_in,
+        detail=result.detail,
+        github_token_expires_at=result.github_token_expires_at,
     )
 
 

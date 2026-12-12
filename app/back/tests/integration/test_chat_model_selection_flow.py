@@ -19,10 +19,13 @@ de ``test_chat_flow``: mensagem pelo POST → payload do job → ``run``.
 # SDD: REQ-075, RN-033, AC-089, AC-090
 import json
 from collections.abc import AsyncIterator, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
+import pytest
+from cryptography.fernet import Fernet
 from fastapi import FastAPI
 
 from hanna.features.activities.repository import ActivityRepository, AuditLogRepository
@@ -54,6 +57,7 @@ from hanna.features.permissions.service import (
     PermissionGuard,
     ToolAction,
 )
+from hanna.inference.adapters import TokenInvalidError
 from hanna.inference.client import (
     SYSTEM_PROMPT,
     InferenceClient,
@@ -68,6 +72,10 @@ from hanna.shared.vault import SecretVault
 from tests.conftest import TEST_PASSWORD
 
 LOOPBACK_INFERENCE_URL = "http://127.0.0.1:8080/v1"
+#: Preset Copilot (RN-037/QA-003 — turno autentica com token GitHub).
+COPILOT_BASE_URL = "https://api.githubcopilot.com"
+COPILOT_TOKEN = "ghu_turno_teste"
+COPILOT_VAULT_KEY = Fernet.generate_key().decode("utf-8")
 AGENT_NAME = "Agente de Teste"
 AGENT_SPECIALTY = "testes de integração"
 AGENT_INSTRUCTIONS = "Responda sempre de forma precisa e curta."
@@ -142,7 +150,10 @@ def _sse_response() -> httpx.Response:
 
 
 def _build_factory(
-    pool: DatabasePool, captured: list[dict[str, Any]]
+    pool: DatabasePool,
+    captured: list[dict[str, Any]],
+    *,
+    vault: SecretVault | None = None,
 ) -> ModelClientFactory:
     """Fábrica com seam de cliente: captura o modelo resolvido por turno."""
 
@@ -152,6 +163,7 @@ def _build_factory(
                 "base_url": base_url,
                 "model": kwargs.get("model"),
                 "adapter": type(kwargs.get("adapter")).__name__,
+                "api_key": kwargs.get("api_key"),
             }
         )
         return InferenceClient(
@@ -164,13 +176,53 @@ def _build_factory(
 
     return ModelClientFactory(
         pool,
-        vault=SecretVault(
+        vault=vault
+        if vault is not None
+        else SecretVault(
             None,
             env_var="HANNA_MODELS_CREDENTIAL_KEY",
             label="credencial do modelo",
         ),
         client_factory=client_factory,
     )
+
+
+async def _seed_copilot_model(
+    pool: DatabasePool, *, token_expired: bool
+) -> tuple[UUID, str]:
+    """Insere modelo Copilot com token GitHub criptografado (QA-003).
+
+    Retorna ``(id, nome)``; o token em claro é ``COPILOT_TOKEN``.
+    """
+    name = f"copilot-selecionado-{uuid4().hex[:8]}"
+    vault = SecretVault(
+        COPILOT_VAULT_KEY,
+        env_var="HANNA_MODELS_CREDENTIAL_KEY",
+        label="credencial do modelo",
+    )
+    encrypted = vault.encrypt(COPILOT_TOKEN)
+    expires_at = (
+        datetime.now(UTC) - timedelta(hours=1)
+        if token_expired
+        else datetime.now(UTC) + timedelta(hours=8)
+    )
+    async with pool.connection() as conn:
+        row = await conn.fetchrow(
+            "INSERT INTO inference_models"
+            " (name, display_name, protocol, provider, base_url,"
+            "  github_token_encrypted, github_token_expires_at,"
+            "  is_default)"
+            " VALUES ($1, $2, 'openai_compatible', 'copilot', $3, $4, $5,"
+            " FALSE)"
+            " RETURNING id",
+            name,
+            name,
+            COPILOT_BASE_URL,
+            encrypted,
+            expires_at,
+        )
+    assert row is not None
+    return UUID(str(row["id"])), name
 
 
 def _build_turn_runner(
@@ -753,3 +805,82 @@ class TestPersonaDoesNotChangePermissions:
                 str(conversation_id),
             )
         assert count == 0
+
+
+class TestCopilotTokenLifecycle:
+    """RN-037/QA-003: turnos de modelos Copilot autenticam com token GitHub.
+
+    O token vive criptografado na linha do modelo (RNF-019); a fábrica o
+    descriptografa como credencial bearer do turno. Expiração local é
+    detectada **antes** de qualquer chamada de inferência, com erro claro
+    orientando reconectar em ``/models`` (RN-037).
+    """
+
+    def _vault(self) -> SecretVault:
+        return SecretVault(
+            COPILOT_VAULT_KEY,
+            env_var="HANNA_MODELS_CREDENTIAL_KEY",
+            label="credencial do modelo",
+        )
+
+    # SDD: REQ-080, RN-037, QA-003 (token válido autentica o turno)
+    async def test_valid_github_token_is_used_as_bearer(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        pool: DatabasePool,
+    ) -> None:
+        await _login(client)
+        model_id, model_name = await _seed_copilot_model(
+            pool, token_expired=False
+        )
+        conversation_id = await _create_conversation(
+            client, pool, model_id=model_id
+        )
+
+        captured: list[dict[str, Any]] = []
+        factory = _build_factory(pool, captured, vault=self._vault())
+        runner = _build_turn_runner(
+            pool, app.state.audit_repository, _placeholder_inference(), factory
+        )
+
+        await _send_message(client, conversation_id, "Olá!")
+        payload = await _latest_turn_job(pool, conversation_id)
+        await runner.run(payload)
+
+        assert len(captured) == 1
+        assert captured[0]["model"] == model_name
+        # QA-003: o turno autentica com o token GitHub descriptografado.
+        assert captured[0]["api_key"] == COPILOT_TOKEN
+
+    # SDD: REQ-080, RN-037 (token expirado → erro claro, sem inference)
+    async def test_expired_github_token_blocks_turn(
+        self,
+        app: FastAPI,
+        client: httpx.AsyncClient,
+        pool: DatabasePool,
+    ) -> None:
+        await _login(client)
+        model_id, _model_name = await _seed_copilot_model(
+            pool, token_expired=True
+        )
+        conversation_id = await _create_conversation(
+            client, pool, model_id=model_id
+        )
+
+        captured: list[dict[str, Any]] = []
+        factory = _build_factory(pool, captured, vault=self._vault())
+        runner = _build_turn_runner(
+            pool, app.state.audit_repository, _placeholder_inference(), factory
+        )
+
+        await _send_message(client, conversation_id, "Olá!")
+        payload = await _latest_turn_job(pool, conversation_id)
+        with pytest.raises(TokenInvalidError) as excinfo:
+            await runner.run(payload)
+
+        assert excinfo.value.code == "token_invalid"
+        # Mensagem orienta reconectar em /models (RN-037).
+        assert "/models" in str(excinfo.value)
+        # Fail-closed: nenhum cliente de inferência foi criado/usado.
+        assert captured == []

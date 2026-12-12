@@ -2,6 +2,9 @@
 
 from hanna.features.models.dto.models import (
     AffectedConversation,
+    CopilotConnectionResponse,
+    CopilotConnectRequest,
+    CopilotConnectResponse,
     ModelCreateRequest,
     ModelListResponse,
     ModelPresetListResponse,
@@ -14,6 +17,9 @@ from hanna.features.models.dto.models import (
 
 __all__ = [
     "AffectedConversation",
+    "CopilotConnectionResponse",
+    "CopilotConnectRequest",
+    "CopilotConnectResponse",
     "ModelCreateRequest",
     "ModelListResponse",
     "ModelPresetListResponse",
