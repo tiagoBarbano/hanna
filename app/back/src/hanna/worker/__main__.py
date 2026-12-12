@@ -194,6 +194,9 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         memory_service,
         context_messages=settings.inference_context_messages,
         memory_limit=settings.inference_memory_limit,
+        # Persona por conversa (REQ-077): agente selecionado entra no
+        # contexto do turno (RN-035: não altera permissões).
+        agents=AgentRepository(pool),
     )
     inference_client = InferenceClient(
         settings.inference_base_url,

@@ -18,10 +18,25 @@ class ConversationCreateRequest(BaseModel):
 
 
 class ConversationUpdateRequest(BaseModel):
-    """Corpo de renomeação de conversa."""
+    """Corpo de PATCH parcial de conversa (renomear + seleção).
 
-    title: str = Field(
-        min_length=1, max_length=300, description="Novo título da conversa."
+    Todos os campos são opcionais (PATCH parcial — REQ-074/076): apenas os
+    campos presentes no corpo são alterados. ``model_id``/``agent_id``
+    aceitam ``null`` para limpar a seleção (a conversa volta ao modelo
+    padrão — REQ-075 — e ao comportamento sem persona — REQ-077).
+    """
+
+    title: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=300,
+        description="Novo título da conversa (opcional).",
+    )
+    model_id: UUID | None = Field(
+        default=None, description="Modelo selecionado; ``null`` limpa a seleção."
+    )
+    agent_id: UUID | None = Field(
+        default=None, description="Agente (persona); ``null`` limpa a seleção."
     )
 
 
@@ -33,6 +48,14 @@ class ConversationResponse(BaseModel):
     created_at: datetime = Field(description="Instante de criação.")
     updated_at: datetime | None = Field(
         default=None, description="Última atualização, quando houver."
+    )
+    model_id: UUID | None = Field(
+        default=None,
+        description="Modelo selecionado (``null`` = modelo padrão — REQ-075).",
+    )
+    agent_id: UUID | None = Field(
+        default=None,
+        description="Agente/persona selecionado (``null`` = sem persona).",
     )
 
 

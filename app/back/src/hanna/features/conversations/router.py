@@ -1,11 +1,14 @@
 """Rotas de conversas e mensagens (plano §4.2).
 
 ``GET/POST /conversations`` • ``GET/DELETE /conversations/{id}`` •
-``GET/POST /conversations/{id}/messages`` — REQ-002/004, AC-002/004.
+``PATCH /conversations/{id}`` (renomear + seleção modelo/agente) •
+``GET/POST /conversations/{id}/messages`` — REQ-002/004, AC-002/004;
+REQ-074/076, AC-089/091 (seleção por conversa).
 Router apenas valida contratos e chama o Service (regra de negócio fora).
 """
 
 # SDD: REQ-002, REQ-004, AC-002, AC-004
+# SDD: REQ-074, REQ-076, AC-089, AC-091 (PATCH parcial de seleção)
 from typing import Annotated
 from uuid import UUID
 
@@ -36,6 +39,8 @@ def _to_conversation_response(conversation: Conversation) -> ConversationRespons
         title=conversation.title,
         created_at=conversation.created_at,
         updated_at=conversation.updated_at,
+        model_id=conversation.model_id,
+        agent_id=conversation.agent_id,
     )
 
 
@@ -116,10 +121,17 @@ async def get_conversation(
 @router.patch(
     "/{conversation_id}",
     response_model=ConversationResponse,
-    summary="Renomeia uma conversa",
+    summary="Renomeia e/ou seleciona modelo/agente de uma conversa",
+    description=(
+        "PATCH parcial (REQ-074/076): apenas os campos presentes no corpo "
+        "são alterados — título (renomear continua funcionando), modelo "
+        "selecionado (``null`` limpa a seleção e volta ao padrão — "
+        "REQ-075) e agente/persona (``null`` limpa — REQ-077). A seleção "
+        "persiste na conversa e os turnos seguintes passam a usá-la."
+    ),
     responses={
         401: {"description": "Sem sessão válida"},
-        404: {"description": "Conversa não encontrada"},
+        404: {"description": "Conversa não encontrada (ou modelo/agente inexistente)"},
         422: {"description": "Título inválido (vazio ou > 300 caracteres)"},
     },
 )
@@ -129,11 +141,11 @@ async def update_conversation(
     service: ConversationService = Depends(get_conversation_service),
     session: AuthenticatedSession = Depends(get_current_session),
 ) -> ConversationResponse:
-    """Renomeia a conversa do usuário autenticado."""
-    conversation = await service.rename_conversation(
+    """Renomeia e/ou atualiza a seleção (modelo/agente) da conversa."""
+    conversation = await service.update_conversation(
         conversation_id=conversation_id,
         user_id=session.user.id,
-        title=payload.title,
+        request=payload,
     )
     return _to_conversation_response(conversation)
 

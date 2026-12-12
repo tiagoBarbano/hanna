@@ -6,10 +6,13 @@ por embeddings) e enfileiramento do turno do assistente via ``JobService``
 """
 
 # SDD: REQ-002, REQ-004, AC-002, AC-004
+# SDD: REQ-074, REQ-076, REQ-077, AC-089, AC-091 (seleção por conversa + persona)
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
 
+from hanna.features.agents.repository import Agent, AgentRepository
+from hanna.features.conversations.dto import ConversationUpdateRequest
 from hanna.features.conversations.repository import (
     Conversation,
     ConversationRepository,
@@ -36,19 +39,32 @@ TURN_ACTIVITY_KIND = "turno_chat"
 
 @dataclass(frozen=True)
 class TurnContext:
-    """Contexto montado para um turno: histórico + memórias recuperadas."""
+    """Contexto montado para um turno: histórico + memórias + persona.
+
+    ``agent`` é a persona selecionada na conversa (REQ-077): quando
+    presente, molda o system prompt; sem agente, o comportamento é o
+    atual (``SYSTEM_PROMPT`` — REQ-077/AC-091). A persona **não** altera
+    permissões/propostas (RN-035 — a guarda não passa pela persona).
+    """
 
     history: list[Message] = field(default_factory=list)
     memories: list[ScoredMemory] = field(default_factory=list)
+    agent: Agent | None = None
 
     def to_prompt_messages(self) -> list[dict[str, str]]:
         """Converte o contexto em mensagens OpenAI-compatible.
 
         Returns:
-            Sistema (com memórias recuperadas) + histórico em ordem
-            cronológica (REQ-004: recuperação de informações anteriores).
+            Sistema (persona do agente quando selecionada, com memórias
+            recuperadas) + histórico em ordem cronológica (REQ-004:
+            recuperação de informações anteriores).
         """
-        messages: list[dict[str, str]] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        system_prompt = (
+            _persona_prompt(self.agent) if self.agent is not None else SYSTEM_PROMPT
+        )
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": system_prompt}
+        ]
         if self.memories:
             memory_lines = [
                 f"- [{item.memory.kind}] {item.memory.content}"
@@ -73,6 +89,20 @@ class TurnContext:
         return messages
 
 
+def _persona_prompt(agent: Agent) -> str:
+    """System prompt da persona do agente (padrão de ``agents/runner.py``).
+
+    REQ-077: nome, especialidade e instruções do cadastro do agente; sem
+    agente selecionado o ``SYSTEM_PROMPT`` atual permanece (chamador).
+    """
+    instructions = agent.instructions or "Responda de forma útil e direta."
+    specialty = agent.specialty or "assistente geral"
+    return (
+        f"Você é {agent.name}, um agente com especialidade em "
+        f"{specialty}.\n{instructions}"
+    )
+
+
 class ConversationService:
     """Conversas, mensagens, contexto e enfileiramento de turnos."""
 
@@ -87,6 +117,7 @@ class ConversationService:
         context_messages: int = 20,
         memory_limit: int = 5,
         event_bus: InProcessEventBus | None = None,
+        agents: AgentRepository | None = None,
     ) -> None:
         self._pool = pool
         self._conversations = conversations
@@ -96,6 +127,10 @@ class ConversationService:
         self._context_messages = context_messages
         self._memory_limit = memory_limit
         self._events = event_bus
+        # Persona por conversa (REQ-077): repositório de agentes opcional —
+        # sem ele, conversas com ``agent_id`` seguem sem persona (degradação
+        # segura; a composição de produção injeta ``AgentRepository``).
+        self._agents = agents
 
     async def create_conversation(
         self, *, user_id: UUID, title: str = ""
@@ -137,17 +172,85 @@ class ConversationService:
     async def rename_conversation(
         self, *, conversation_id: UUID, user_id: UUID, title: str
     ) -> Conversation:
-        """Renomeia uma conversa do usuário (título manual na interface)."""
+        """Renomeia uma conversa do usuário (compatibilidade — PATCH parcial)."""
+        return await self.update_conversation(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            request=ConversationUpdateRequest(title=title),
+        )
+
+    async def update_conversation(
+        self,
+        *,
+        conversation_id: UUID,
+        user_id: UUID,
+        request: ConversationUpdateRequest,
+    ) -> Conversation:
+        """Aplica um PATCH parcial: renomear e/ou selecionar modelo/agente.
+
+        REQ-074/076: a seleção persiste na conversa e os turnos seguintes
+        passam a usá-la (modelo via fábrica — RN-033; persona via
+        ``TurnContext`` — REQ-077). ``null`` limpa a seleção (volta ao
+        padrão — REQ-075 — e ao comportamento sem persona — REQ-077).
+
+        Raises:
+            NotFoundError: conversa inexistente/não pertence ao usuário, ou
+                modelo/agente selecionado não existe (validação de
+                existência antes de persistir).
+        """
         conversation = await self.get_conversation(conversation_id)
         if conversation.user_id != user_id:
             raise NotFoundError("Conversation not found", code="conversation_not_found")
-        updated = await self._conversations.set_title(conversation_id, title)
-        if not updated:
-            raise NotFoundError("Conversation not found", code="conversation_not_found")
-        logger.info("conversation_renamed", conversation_id=str(conversation_id))
+        fields: dict[str, Any] = {}
+        provided = request.model_fields_set
+        if "title" in provided and request.title is not None:
+            fields["title"] = request.title
+        if "model_id" in provided:
+            model_id = request.model_id
+            if model_id is not None:
+                await self._validate_model_exists(model_id)
+            fields["model_id"] = model_id
+        if "agent_id" in provided:
+            agent_id = request.agent_id
+            if agent_id is not None:
+                await self._validate_agent_exists(agent_id)
+            fields["agent_id"] = agent_id
+        if fields:
+            updated = await self._conversations.update_fields(conversation_id, fields)
+            if not updated:
+                raise NotFoundError(
+                    "Conversation not found", code="conversation_not_found"
+                )
+        logger.info(
+            "conversation_updated",
+            conversation_id=str(conversation_id),
+            fields=sorted(fields),
+        )
         renamed = await self._conversations.find_by_id(conversation_id)
-        assert renamed is not None  # recém-validada acima; refetch traz o título novo
+        assert renamed is not None  # recém-validada acima; refetch traz o estado novo
         return renamed
+
+    async def _validate_model_exists(self, model_id: UUID) -> None:
+        """Garante que o modelo selecionado existe (antes de persistir)."""
+        async with self._pool.connection() as conn:
+            exists = await conn.fetchval(
+                "SELECT 1 FROM inference_models WHERE id = $1", model_id
+            )
+        if not exists:
+            raise NotFoundError(
+                "Model not found", code="model_not_found"
+            )
+
+    async def _validate_agent_exists(self, agent_id: UUID) -> None:
+        """Garante que o agente selecionado existe (antes de persistir)."""
+        async with self._pool.connection() as conn:
+            exists = await conn.fetchval(
+                "SELECT 1 FROM agents WHERE id = $1", agent_id
+            )
+        if not exists:
+            raise NotFoundError(
+                "Agent not found", code="agent_not_found"
+            )
 
     async def send_user_message(
         self, *, conversation_id: UUID, user_id: UUID, content: str
@@ -248,27 +351,40 @@ class ConversationService:
         return message
 
     async def build_context(self, *, conversation_id: UUID) -> TurnContext:
-        """Monta o contexto de um turno: histórico + memória recuperada.
+        """Monta o contexto de um turno: histórico + memória + persona.
 
         REQ-004: recupera informações anteriores da conversa; REQ-005: a
         memória aplicável é recuperada por busca semântica (embeddings
-        locais) a partir da última mensagem do usuário.
+        locais) a partir da última mensagem do usuário. REQ-077: quando a
+        conversa tem agente selecionado, a persona entra no contexto (sem
+        agente, comportamento atual — RN-035: a persona não altera
+        permissões).
         """
         history = await self._messages.list_by_conversation(
             conversation_id, limit=self._context_messages
         )
+        conversation = await self._conversations.find_by_id(conversation_id)
         memories: list[ScoredMemory] = []
-        if self._memories is not None and self._memory_limit > 0:
+        if (
+            self._memories is not None
+            and self._memory_limit > 0
+            and conversation is not None
+        ):
             query = _last_user_content(history)
             if query:
-                conversation = await self._conversations.find_by_id(conversation_id)
-                if conversation is not None:
-                    memories = await self._memories.search(
-                        user_id=conversation.user_id,
-                        query=query,
-                        limit=self._memory_limit,
-                    )
-        return TurnContext(history=history, memories=memories)
+                memories = await self._memories.search(
+                    user_id=conversation.user_id,
+                    query=query,
+                    limit=self._memory_limit,
+                )
+        agent: Agent | None = None
+        if (
+            conversation is not None
+            and conversation.agent_id is not None
+            and self._agents is not None
+        ):
+            agent = await self._agents.get(conversation.agent_id)
+        return TurnContext(history=history, memories=memories, agent=agent)
 
     async def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         if self._events is not None:

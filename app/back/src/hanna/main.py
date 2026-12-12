@@ -336,6 +336,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         context_messages=settings.inference_context_messages,
         memory_limit=settings.inference_memory_limit,
         event_bus=event_bus,
+        # Persona por conversa (REQ-077): agente selecionado entra no
+        # contexto do turno (RN-035: não altera permissões).
+        agents=AgentRepository(pool),
     )
     chat_service = ChatService(
         ConversationEventRepository(pool),

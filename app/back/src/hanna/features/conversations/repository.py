@@ -15,19 +15,31 @@ import asyncpg
 from hanna.shared.db import DatabasePool
 from hanna.shared.mapping import map_rows
 
-_CONVERSATION_COLUMNS = "id, user_id, title, created_at, updated_at"
+_CONVERSATION_COLUMNS = (
+    "id, user_id, title, created_at, updated_at, model_id, agent_id"
+)
 _MESSAGE_COLUMNS = "id, conversation_id, role, content, created_at, metrics"
+
+#: Colunas editáveis por PATCH parcial (seleção — REQ-074/076).
+_CONVERSATION_PATCH_COLUMNS = frozenset({"title", "model_id", "agent_id"})
 
 
 @dataclass(frozen=True)
 class Conversation:
-    """Entidade de domínio ``Conversation`` (REQ-004)."""
+    """Entidade de domínio ``Conversation`` (REQ-004).
+
+    ``model_id``/``agent_id`` são a seleção da conversa (V015): ``None``
+    significa "sem seleção" — o turno usa o modelo padrão (REQ-075) e
+    nenhuma persona (comportamento atual — REQ-077).
+    """
 
     id: UUID
     user_id: UUID
     title: str
     created_at: datetime
     updated_at: datetime | None
+    model_id: UUID | None = None
+    agent_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -129,6 +141,39 @@ class ConversationRepository:
             conversation_id,
         )
 
+    async def update_fields(
+        self, conversation_id: UUID, fields: dict[str, Any]
+    ) -> bool:
+        """Aplica um PATCH parcial (título e/ou seleção — REQ-074/076).
+
+        Args:
+            conversation_id: Conversa alvo.
+            fields: Coluna → valor (apenas ``title``/``model_id``/``agent_id``;
+                ``model_id``/``agent_id`` aceitam ``None`` para limpar a
+                seleção). Validação de existência das referências é feita
+                pelo serviço antes de chamar este método.
+
+        Returns:
+            ``True`` se a conversa existia e foi atualizada.
+        """
+        if not fields:
+            return True
+        unknown = set(fields) - _CONVERSATION_PATCH_COLUMNS
+        if unknown:
+            raise ValueError(f"colunas não editáveis: {sorted(unknown)}")
+        sets: list[str] = []
+        args: list[Any] = []
+        for column, value in fields.items():
+            args.append(value)
+            sets.append(f"{column} = ${len(args)}")
+        query = (
+            f"UPDATE conversations SET {', '.join(sets)}, updated_at = now() "
+            f"WHERE id = ${len(args) + 1}"
+        )
+        async with self._pool.connection() as conn:
+            result: str = await conn.execute(query, *args, conversation_id)
+        return result.split()[-1] != "0"
+
 
 class MessageRepository:
     """Persistência de mensagens (histórico e contexto — REQ-004)."""
@@ -212,6 +257,8 @@ def _row_to_conversation(row: asyncpg.Record | None) -> Conversation | None:
         title=row["title"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+        model_id=row["model_id"],
+        agent_id=row["agent_id"],
     )
 
 
