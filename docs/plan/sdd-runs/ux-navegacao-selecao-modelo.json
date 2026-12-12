@@ -5,10 +5,11 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:45:07Z",
+  "updatedAt": "2026-12-12T19:45:09Z",
   "artifacts": {
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
-    "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md"
+    "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md",
+    "implementationPlan": "docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md"
   },
   "stages": {
     "specification": {
@@ -30,11 +31,12 @@
       "approver": "Tiago Ventura (PO)"
     },
     "implementationPlan": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-12T19:45:07Z",
+      "status": "approved",
+      "updatedAt": "2026-12-12T19:45:09Z",
       "evidence": [
-        "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
-      ]
+        "Plano aprovado pelo PO na conversa com o agente em 2026-12-12 ('Plano aprovado'); questao do app OAuth GitHub confirmada; plano: docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md"
+      ],
+      "approver": "Tiago Ventura (PO)"
     },
     "planValidation": {
       "status": "not_started"
@@ -207,6 +209,26 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'implementationPlan' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:08Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:09Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Plano aprovado pelo PO na conversa com o agente em 2026-12-12 ('Plano aprovado'); questao do app OAuth GitHub confirmada; plano: docs/domains/hanna/ux-navegacao-selecao-modelo/implementation-plan.md"
       ]
     }
   ]

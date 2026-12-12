@@ -361,7 +361,7 @@ verde; backend pytest + testcontainers; e2e Playwright por feature em
 
 | Questão | Responsável | Status |
 |---------|-------------|--------|
-| App OAuth do GitHub para o device flow: proposta — **app próprio do dono** (device flow habilitado, escopo mínimo da API do Copilot, client público **sem secret**, `client_id` via `HANNA_COPILOT_GITHUB_CLIENT_ID`); alternativas descartadas: client_id público de terceiro (dependência/escopo fora de controle) e token manual (descartado pelo PO na spec §16.8) | Tiago Ventura (PO) | `aberta` — proposta registrada na §2; confirmação esperada no gate `implementationPlan` |
+| App OAuth do GitHub para o device flow: proposta — **app próprio do dono** (device flow habilitado, escopo mínimo da API do Copilot, client público **sem secret**, `client_id` via `HANNA_COPILOT_GITHUB_CLIENT_ID`); alternativas descartadas: client_id público de terceiro (dependência/escopo fora de controle) e token manual (descartado pelo PO na spec §16.8) | Tiago Ventura (PO) | `resolvida` — proposta confirmada pelo PO na conversa de 2026-12-12 ("podemos seguir assim. Plano aprovado"); o dono cria o app e fornece o `client_id` antes do marco 10 |
 | Chave de criptografia do registry: dedicada `HANNA_MODELS_CREDENTIAL_KEY` (vault genérico em `shared/`, MCP delega) em vez de reutilizar `HANNA_MCP_CREDENTIAL_KEY` — RNF-017 exige padrão, não a mesma chave | Responsável técnico (plano) | `resolvida` — neste plano (§1.2, §2) |
 | Escopo de RN-033 nas inferências auxiliares: **incluir** detecção de propostas (`ProposalDetector`) e runner de consulta (`ConsultRunner`) — ambos atendem a conversa; incluir os dois evita dois modelos na mesma conversa | Responsável técnico (plano) | `resolvida` — neste plano (§1.3, §3) |
 | Cache/evicção dos clientes por modelo: fábrica LRU (~32) chaveada por modelo+adaptador, invalidação na edição/remoção, `aclose()` na evicção/shutdown | Responsável técnico (plano) | `resolvida` — neste plano (§1.3, §3) |
@@ -376,3 +376,4 @@ verde; backend pytest + testcontainers; e2e Playwright por feature em
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-12 | Criação do plano a partir da specification aprovada (REQ-071..080, RNF-017..019, RN-030..037, AC-085..098), da analysis (mapa de impactos e alternativas §6) e das fontes `sources/demanda-po-2026-12-12.md` e `sources/demanda-provedores-2026-12-12.md`; decisões técnicas da §8 registradas; questão do app OAuth GitHub aberta para confirmação do PO no gate | Agente SDD (Implementation) |
+| 2026-12-12 | Questão do app OAuth GitHub resolvida: proposta confirmada pelo PO na conversa de 2026-12-12 | Tiago Ventura (PO) |
