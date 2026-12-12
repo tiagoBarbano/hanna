@@ -390,6 +390,67 @@ class TestParseProposalsJsonRepair:
         assert proposals[0].justification == "pediu no chat"
 
 
+class TestExternalToolNameNormalization:
+    """Normalização do nome de ferramenta externa como ``action_type``.
+
+    Observado na validação ao vivo com o GitHub MCP real: o modelo local
+    pequeno emite ``{"action_type": "github__get_me", ...}`` em vez do
+    contrato ``ferramenta_externa`` + ``params.name``. O parser normaliza
+    somente quando o valor está na lista de ferramentas externas.
+    """
+
+    _EXTERNAL = frozenset({"github__get_me", "github__search_repositories"})
+
+    def test_tool_name_as_action_type_normalized(self) -> None:
+        raw = json.dumps(
+            {"proposals": [{"action_type": "github__get_me", "params": {}}]}
+        )
+        proposals, discarded = parse_proposals(
+            raw, external_tool_names=self._EXTERNAL
+        )
+        assert discarded == []
+        assert len(proposals) == 1
+        assert proposals[0].action_type == "ferramenta_externa"
+        assert proposals[0].params["name"] == "github__get_me"
+
+    def test_tool_name_with_extra_params_preserved(self) -> None:
+        raw = json.dumps(
+            {
+                "proposals": [
+                    {
+                        "action_type": "github__search_repositories",
+                        "params": {"query": "hanna", "justification": "pedido"},
+                    }
+                ]
+            }
+        )
+        proposals, discarded = parse_proposals(
+            raw, external_tool_names=self._EXTERNAL
+        )
+        assert discarded == []
+        assert proposals[0].params["name"] == "github__search_repositories"
+        assert proposals[0].params["query"] == "hanna"
+
+    def test_unknown_name_still_discarded(self) -> None:
+        raw = json.dumps(
+            {"proposals": [{"action_type": "tool_inventada", "params": {}}]}
+        )
+        proposals, discarded = parse_proposals(
+            raw, external_tool_names=self._EXTERNAL
+        )
+        assert proposals == []
+        assert any("fora da lista fechada" in reason for reason in discarded)
+
+    def test_unknown_name_discarded_without_list(self) -> None:
+        # ``None`` desliga a normalização (comportamento prévio vigente).
+        raw = json.dumps(
+            {"proposals": [{"action_type": "github__get_me", "params": {}}]}
+        )
+        proposals, discarded = parse_proposals(raw)
+        assert proposals == []
+        assert discarded
+
+
 class TestProposalDraft:
     """Dataclass de domínio (campos imutáveis por padrão)."""
 

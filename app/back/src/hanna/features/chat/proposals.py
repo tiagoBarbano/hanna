@@ -226,6 +226,31 @@ def parse_proposals(
             discarded.append("item de proposta não é objeto")
             continue
         action_type = item.get("action_type")
+        # Normalização defensiva (validação ao vivo com GitHub MCP real):
+        # modelos locais pequenos às vezes emitem o nome da ferramenta
+        # externa diretamente como ``action_type`` em vez do contrato
+        # ``ferramenta_externa`` + ``params.name``. Quando o valor é um
+        # nome da lista de ferramentas externas, normalizamos para o
+        # contrato (sem ampliar a lista fechada — a revalidação plena fica
+        # com o detector/runner).
+        if (
+            isinstance(action_type, str)
+            and action_type not in PROPOSAL_ACTION_TYPES
+            and external_tool_names is not None
+            and action_type in external_tool_names
+        ):
+            logger.info("chat_proposal_external_name_normalized")
+            params = item.get("params")
+            normalized_params: dict[str, object] = (
+                dict(params) if isinstance(params, dict) else {}
+            )
+            normalized_params.setdefault("name", action_type)
+            item = {
+                **item,
+                "action_type": "ferramenta_externa",
+                "params": normalized_params,
+            }
+            action_type = "ferramenta_externa"
         if not isinstance(action_type, str) or action_type not in (
             PROPOSAL_ACTION_TYPES
         ):
