@@ -80,7 +80,10 @@ from hanna.features.mcp.vault import McpVault
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.router import router as memories_router
 from hanna.features.memory.service import MemoryService
+from hanna.features.models.repository import ModelRepository
+from hanna.features.models.router import router as models_router
 from hanna.features.models.seed import seed_env_model
+from hanna.features.models.service import ModelsService
 from hanna.features.notifications.proactivity import ProactivityService
 from hanna.features.notifications.repository import NotificationRepository
 from hanna.features.notifications.router import router as notifications_router
@@ -116,6 +119,7 @@ from hanna.shared.exceptions import DomainError
 from hanna.shared.logging import configure_logging, get_logger
 from hanna.shared.request_context import RequestIdMiddleware
 from hanna.shared.security import hash_password
+from hanna.shared.vault import SecretVault
 from hanna.worker.sandbox import SandboxRunner
 
 logger = get_logger(__name__)
@@ -141,6 +145,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         base_url=settings.inference_base_url,
         model=settings.inference_model,
         api_key=settings.inference_api_key,
+        vault=app.state.models_vault,
     )
     session_manager: StreamableHTTPSessionManager = app.state.mcp_session_manager
     try:
@@ -384,6 +389,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_non_loopback=settings.inference_allow_non_loopback,
     )
 
+    # Registry de modelos de inferência (ux-navegacao-selecao-modelo —
+    # REQ-072/073): vault DEDICADO (``HANNA_MODELS_CREDENTIAL_KEY``; blast
+    # radius separado da chave MCP) com fail-closed ao salvar chave
+    # (QA-004/RNF-017); RN-034 reusa o opt-in vigente de inferência
+    # não-loopback (sem novo mecanismo de política).
+    # SDD: REQ-072, REQ-073, RNF-017, RN-034
+    models_vault = SecretVault(
+        settings.models_credential_key,
+        env_var="HANNA_MODELS_CREDENTIAL_KEY",
+        label="credencial do modelo",
+    )
+    models_service = ModelsService(
+        pool,
+        ModelRepository(pool),
+        audit_repository,
+        vault=models_vault,
+        allow_non_loopback=settings.inference_allow_non_loopback,
+    )
+
     app = FastAPI(
         title="HANNA API",
         version=__version__,
@@ -426,6 +450,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.conversation_service = conversation_service
     app.state.chat_service = chat_service
     app.state.inference_client = inference_client
+    app.state.models_service = models_service
+    app.state.models_vault = models_vault
     app.state.mcp_token_service = mcp_token_service
     app.state.mcp_admin_service = mcp_admin_service
     app.state.mcp_connector_service = mcp_connector_service
@@ -493,6 +519,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(external_sites_router, prefix="/api/v1")
     app.include_router(backup_router, prefix="/api/v1")
     app.include_router(mcp_router, prefix="/api/v1")
+    app.include_router(models_router, prefix="/api/v1")
 
     @app.get(
         "/api/v1/health",

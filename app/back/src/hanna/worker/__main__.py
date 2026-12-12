@@ -94,6 +94,7 @@ from hanna.integrations.providers import ProviderSpec
 from hanna.integrations.providers.coingecko import coingecko_provider
 from hanna.shared.db import DatabasePool
 from hanna.shared.logging import configure_logging, get_logger
+from hanna.shared.vault import SecretVault
 from hanna.worker.bootstrap import bootstrap_worker
 from hanna.worker.poller import JobHandler, Poller
 from hanna.worker.scheduler import build_scheduler
@@ -464,13 +465,20 @@ async def run_worker(
     )
 
     # Seed idempotente do modelo de ambiente no registry (QO-001) — o
-    # worker compete com a API no boot (ON CONFLICT DO NOTHING).
-    # SDD: REQ-075 (QO-001)
+    # worker compete com a API no boot (ON CONFLICT DO NOTHING). O vault
+    # dedicado do registry é opcional aqui (QA-004): sem chave, o seed
+    # persiste o modelo sem a chave de API.
+    # SDD: REQ-075 (QO-001), RNF-017 (QA-004)
     await seed_env_model(
         pool,
         base_url=settings.inference_base_url,
         model=settings.inference_model,
         api_key=settings.inference_api_key,
+        vault=SecretVault(
+            settings.models_credential_key,
+            env_var="HANNA_MODELS_CREDENTIAL_KEY",
+            label="credencial do modelo",
+        ),
     )
 
     components.scheduler.start()
