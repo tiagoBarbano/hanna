@@ -15,10 +15,12 @@ dono cadastrar a chave em ``/models`` — nunca em texto claro (RNF-017).
 
 # SDD: REQ-075, RNF-017 (QO-001 — seed do modelo de ambiente)
 from dataclasses import dataclass
-from typing import Any
+
+import asyncpg
 
 from hanna.shared.db import DatabasePool
 from hanna.shared.logging import get_logger
+from hanna.shared.vault import SecretVault
 
 logger = get_logger(__name__)
 
@@ -49,7 +51,7 @@ async def seed_env_model(
     base_url: str,
     model: str,
     api_key: str | None = None,
-    vault: Any | None = None,
+    vault: SecretVault | None = None,
 ) -> SeedResult:
     """Semear o modelo de ambiente no registry se ele ainda não existe.
 
