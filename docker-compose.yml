@@ -42,6 +42,14 @@ services:
       HANNA_SECURE_COOKIES: ${HANNA_SECURE_COOKIES:-false} # dev local http; True em produção (HTTPS — RNF-003/AC-019)
       HANNA_CORS_ORIGINS: '["http://localhost:3000"]'
       HANNA_LOG_LEVEL: ${HANNA_LOG_LEVEL:-INFO}
+      # Inferência (REQ-003/RN-009): default loopback local. O dono pode
+      # apontar para endpoint OpenAI-compatible na LAN com opt-in explícito
+      # (HANNA_INFERENCE_ALLOW_NON_LOOPBACK=true — desvio registrado de
+      # RN-009). API key opcional (bearer); nunca vai para logs.
+      HANNA_INFERENCE_BASE_URL: ${HANNA_INFERENCE_BASE_URL:-http://127.0.0.1:8080/v1}
+      HANNA_INFERENCE_MODEL: ${HANNA_INFERENCE_MODEL:-qwen2.5-7b-instruct-q4_k_m}
+      HANNA_INFERENCE_API_KEY: ${HANNA_INFERENCE_API_KEY:-}
+      HANNA_INFERENCE_ALLOW_NON_LOOPBACK: ${HANNA_INFERENCE_ALLOW_NON_LOOPBACK:-false}
       # Backup (backup-restauracao): listagem de cópias em GET /backups
       # (REQ-060) varre este diretório (somente leitura no contêiner).
       HANNA_BACKUP_DIR: /var/backups/hanna
@@ -92,6 +100,11 @@ services:
     environment:
       HANNA_DATABASE_URL: postgresql://${HANNA_POSTGRES_USER:-hanna}:${HANNA_POSTGRES_PASSWORD}@127.0.0.1:5433/${HANNA_POSTGRES_DB:-hanna}
       HANNA_LOG_LEVEL: ${HANNA_LOG_LEVEL:-INFO}
+      # Inferência (REQ-003/RN-009): ver comentários do serviço api.
+      HANNA_INFERENCE_BASE_URL: ${HANNA_INFERENCE_BASE_URL:-http://127.0.0.1:8080/v1}
+      HANNA_INFERENCE_MODEL: ${HANNA_INFERENCE_MODEL:-qwen2.5-7b-instruct-q4_k_m}
+      HANNA_INFERENCE_API_KEY: ${HANNA_INFERENCE_API_KEY:-}
+      HANNA_INFERENCE_ALLOW_NON_LOOPBACK: ${HANNA_INFERENCE_ALLOW_NON_LOOPBACK:-false}
       # Agendamentos de tarefas (opt-in — agendamentos-tarefas §4.5).
       HANNA_SCHEDULES_ENABLED: ${HANNA_SCHEDULES_ENABLED:-false}
       HANNA_SCHEDULES_SWEEP_INTERVAL_SECONDS: ${HANNA_SCHEDULES_SWEEP_INTERVAL_SECONDS:-30}

@@ -198,6 +198,8 @@ def compose_worker(settings: Settings, pool: DatabasePool) -> WorkerComponents:
         connect_timeout_seconds=settings.inference_connect_timeout_seconds,
         max_retries=settings.inference_max_retries,
         max_tokens=settings.inference_max_tokens,
+        api_key=settings.inference_api_key,
+        allow_non_loopback=settings.inference_allow_non_loopback,
     )
     turn_runner = AssistantTurnRunner(
         pool,

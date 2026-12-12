@@ -71,6 +71,78 @@ class TestEgressBlocking:
         assert settings.embeddings_model  # modelo local nomeado no plano §2.6
 
 
+class TestNonLoopbackOptIn:
+    """Opt-in explícito do dono para endpoint não-loopback (RN-009).
+
+    RN-009 exige inferência local (loopback); o dono pode abrir exceção
+    explícita via configuração (``inference_allow_non_loopback``). O
+    default preserva RN-009 — sem o opt-in, endpoints não-loopback
+    continuam bloqueados (AC-003).
+    """
+
+    LAN_URL = "http://192.168.0.238:8080/v1"
+
+    def test_non_loopback_rejected_by_default(self) -> None:
+        """Sem opt-in, endpoint não-loopback falha na construção (RN-009)."""
+        with pytest.raises(NonLoopbackEndpointError):
+            InferenceClient(self.LAN_URL, model="modelo")
+
+    def test_allow_non_loopback_accepts_lan_host(self) -> None:
+        """Com opt-in explícito, host da LAN é aceito (decisão do dono)."""
+        client = InferenceClient(
+            self.LAN_URL, model="modelo", allow_non_loopback=True
+        )
+        assert client.base_url == self.LAN_URL
+
+    def test_allow_non_loopback_still_rejects_bad_scheme(self) -> None:
+        """Opt-in não abre esquema não-HTTP(S)."""
+        with pytest.raises(NonLoopbackEndpointError):
+            InferenceClient(
+                "ftp://192.168.0.238:8080/v1",
+                model="modelo",
+                allow_non_loopback=True,
+            )
+
+    async def test_api_key_sets_bearer_header(self) -> None:
+        """``api_key`` vira ``Authorization: Bearer`` em toda requisição."""
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": "ok"}}]}
+            )
+
+        client = InferenceClient(
+            LOOPBACK_URL,
+            model="modelo",
+            api_key="sk-teste",
+            transport=httpx.MockTransport(handler),
+        )
+        await client.complete([{"role": "user", "content": "oi"}])
+        assert len(requests) == 1
+        assert requests[0].headers["Authorization"] == "Bearer sk-teste"
+
+    async def test_without_api_key_no_authorization_header(self) -> None:
+        """Sem ``api_key`` (default local), nenhuma header de auth."""
+        requests: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            requests.append(request)
+            return httpx.Response(
+                200, json={"choices": [{"message": {"content": "ok"}}]}
+            )
+
+        client = InferenceClient(
+            LOOPBACK_URL,
+            model="modelo",
+            transport=httpx.MockTransport(handler),
+        )
+        await client.complete([{"role": "user", "content": "oi"}])
+        assert "Authorization" not in requests[0].headers
+
+
+
 class TestInferenceClientBehaviour:
     """Retry limitado, ausência de fallback externo e parsing SSE."""
 

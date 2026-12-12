@@ -358,8 +358,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         audit=audit_repository,
         allowed_hosts=settings.mcp_allowed_hosts,
     )
-    # Cliente de inferência local: a construção valida loopback (RN-009) e
-    # falha no boot se a configuração apontar para fora da rede local.
+    # Cliente de inferência: a construção valida loopback (RN-009) e falha
+    # no boot se a configuração apontar para fora da rede local, salvo
+    # opt-in explícito do dono (``inference_allow_non_loopback``).
     inference_client = InferenceClient(
         settings.inference_base_url,
         model=settings.inference_model,
@@ -367,6 +368,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         connect_timeout_seconds=settings.inference_connect_timeout_seconds,
         max_retries=settings.inference_max_retries,
         max_tokens=settings.inference_max_tokens,
+        api_key=settings.inference_api_key,
+        allow_non_loopback=settings.inference_allow_non_loopback,
     )
 
     app = FastAPI(

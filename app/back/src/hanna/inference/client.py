@@ -1,9 +1,15 @@
-"""Cliente de inferência local OpenAI-compatible (plano §4.7).
+"""Cliente de inferência OpenAI-compatible (plano §4.7).
 
 ``InferenceClient`` consome o servidor de inferência local (llama.cpp
 ``llama-server``) por HTTP **exclusivamente loopback**: nenhuma chamada sai
 para a rede externa e não existe fallback externo (REQ-003, RN-009). Timeout
 em todas as chamadas e retry limitado apenas para erros de transporte/5xx.
+
+Exceção explícita (decisão do dono): ``allow_non_loopback=True`` permite
+endpoint não-loopback (ex.: servidor de inferência em outro host da LAN) —
+desvio registrado de RN-009, fora do default. ``api_key`` opcional adiciona
+``Authorization: Bearer`` para endpoints que exigem autenticação (o valor
+nunca é registrado em logs).
 """
 
 # SDD: REQ-003, RN-009, AC-003
@@ -107,9 +113,38 @@ class InferenceClient:
         max_tokens: int = 512,
         retry_base_seconds: float = 0.5,
         transport: httpx.AsyncBaseTransport | None = None,
+        api_key: str | None = None,
+        allow_non_loopback: bool = False,
     ) -> None:
-        """Valida o endpoint (loopback obrigatório) e configura o cliente."""
-        validate_loopback_url(base_url)
+        """Valida o endpoint e configura o cliente.
+
+        Args:
+            base_url: endpoint OpenAI-compatible.
+            model: nome do modelo servido.
+            api_key: token bearer opcional (nunca registrado em logs).
+            allow_non_loopback: decisão explícita do dono para endpoint
+                não-loopback (desvia de RN-009 — inferência local; o
+                default ``False`` preserva RN-009/AC-003). O desvio é
+                registrado em log no boot.
+
+        Raises:
+            NonLoopbackEndpointError: endpoint inválido (esquema não-http(s)
+                ou, sem ``allow_non_loopback``, host não-loopback).
+        """
+        if allow_non_loopback:
+            parsed = urlparse(base_url)
+            if parsed.scheme not in {"http", "https"}:
+                raise NonLoopbackEndpointError(
+                    "Inference base_url must be http(s), got "
+                    f"'{parsed.scheme or base_url}'"
+                )
+            logger.warning(
+                "inference_non_loopback_endpoint",
+                base_url=base_url,
+                reason="decisão do dono — desvia de RN-009 (inferência local)",
+            )
+        else:
+            validate_loopback_url(base_url)
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._max_retries = max_retries
@@ -119,6 +154,7 @@ class InferenceClient:
             base_url=self._base_url,
             timeout=httpx.Timeout(timeout_seconds, connect=connect_timeout_seconds),
             transport=transport,
+            headers={"Authorization": f"Bearer {api_key}"} if api_key else None,
         )
 
     @property

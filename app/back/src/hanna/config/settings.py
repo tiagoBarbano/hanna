@@ -127,6 +127,21 @@ class Settings(BaseSettings):
         default="qwen2.5-7b-instruct-q4_k_m",
         description="Nome do modelo servido pelo servidor local.",
     )
+    inference_api_key: str | None = Field(
+        default=None,
+        description=(
+            "Token bearer opcional para endpoints OpenAI-compatible que "
+            "exigem autenticação (nenhum valor é registrado em logs)."
+        ),
+    )
+    inference_allow_non_loopback: bool = Field(
+        default=False,
+        description=(
+            "Permite endpoint NÃO-loopback (decisão explícita do dono — "
+            "desvia de RN-009, que exige inferência local; o default "
+            "preserva RN-009). Logs registram o desvio no boot."
+        ),
+    )
     inference_timeout_seconds: float = Field(
         default=120.0, gt=0, description="Timeout por requisição de inferência."
     )
