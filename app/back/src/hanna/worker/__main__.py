@@ -63,6 +63,7 @@ from hanna.features.mcp.service import McpConnectorService
 from hanna.features.mcp.vault import McpVault
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.service import MemoryService
+from hanna.features.models.seed import seed_env_model
 from hanna.features.notifications.repository import NotificationRepository
 from hanna.features.notifications.service import NotificationService
 from hanna.features.permissions.repository import (
@@ -460,6 +461,16 @@ async def run_worker(
         approval_service=components.approval_service,
         job_service=components.job_service,
         orphan_stale_seconds=settings.worker_orphan_stale_seconds,
+    )
+
+    # Seed idempotente do modelo de ambiente no registry (QO-001) — o
+    # worker compete com a API no boot (ON CONFLICT DO NOTHING).
+    # SDD: REQ-075 (QO-001)
+    await seed_env_model(
+        pool,
+        base_url=settings.inference_base_url,
+        model=settings.inference_model,
+        api_key=settings.inference_api_key,
     )
 
     components.scheduler.start()

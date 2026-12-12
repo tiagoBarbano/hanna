@@ -28,6 +28,8 @@ playwright-report/
 
 # Modelos locais (llama-server)
 models/
+# Exceção: feature de registry de modelos de inferência (não é modelo local).
+!app/back/src/hanna/features/models/
 
 # Editores/SO
 *.swp

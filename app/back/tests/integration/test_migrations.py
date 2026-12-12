@@ -1,8 +1,9 @@
-"""Verificação das migrations Alembic V001–V012 aplicadas em testcontainer.
+"""Verificação das migrations Alembic V001–V015 aplicadas em testcontainer.
 
 SDD: RN-006, RNF-001, RN-008 (tabelas de identidade e tool_executions — emenda INC-01)
 SDD: REQ-016, REQ-020, RN-014 (schedules/schedule_runs — V011)
 SDD: REQ-022, REQ-025, RN-019 (external_sites + CHECK estendido — V012)
+SDD: REQ-072, REQ-074, RN-030 (inference_models + seleção em conversas — V015)
 """
 
 import asyncpg
@@ -36,6 +37,7 @@ EXPECTED_TABLES = {
     "schedules",
     "schedule_runs",
     "external_sites",
+    "inference_models",
 }
 
 
@@ -146,3 +148,33 @@ async def test_schedules_external_provider_check_includes_site(
     definition = str(row["definition"])
     assert "coingecko" in definition
     assert "site" in definition
+
+
+# SDD: REQ-072, REQ-074, REQ-076, RN-030 (V015 — ux-navegacao-selecao-modelo)
+async def test_inference_models_table_has_selection_columns(
+    pool: DatabasePool,
+) -> None:
+    """V015: registry de modelos + colunas de seleção em conversas."""
+    async with pool.connection() as conn:
+        cols = await conn.fetch(
+            "SELECT column_name FROM information_schema.columns "
+            "WHERE table_schema = 'public' AND table_name = 'conversations' "
+            "AND column_name IN ('model_id', 'agent_id')"
+        )
+    assert {row["column_name"] for row in cols} == {"model_id", "agent_id"}
+
+
+async def test_inference_models_default_unique_partial_index(
+    pool: DatabasePool,
+) -> None:
+    """RN-030: índice único parcial garante no máximo um padrão no banco."""
+    async with pool.connection() as conn:
+        row = await conn.fetchrow(
+            "SELECT indexdef FROM pg_indexes "
+            "WHERE tablename = 'inference_models' "
+            "AND indexname = 'uq_inference_models_default'"
+        )
+    assert row is not None
+    definition = str(row["indexdef"])
+    assert "UNIQUE" in definition
+    assert "WHERE is_default" in definition

@@ -80,6 +80,7 @@ from hanna.features.mcp.vault import McpVault
 from hanna.features.memory.repository import MemoryRepository
 from hanna.features.memory.router import router as memories_router
 from hanna.features.memory.service import MemoryService
+from hanna.features.models.seed import seed_env_model
 from hanna.features.notifications.proactivity import ProactivityService
 from hanna.features.notifications.repository import NotificationRepository
 from hanna.features.notifications.router import router as notifications_router
@@ -130,6 +131,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     pool: DatabasePool = app.state.db_pool
     await pool.init()
     await _bootstrap_single_user(app)
+    # Seed idempotente do modelo de ambiente no registry (QO-001):
+    # compatibilidade com o comportamento vigente; ON CONFLICT (name)
+    # DO NOTHING é seguro com API e worker competindo no boot.
+    # SDD: REQ-075 (QO-001)
+    settings: Settings = app.state.settings
+    await seed_env_model(
+        pool,
+        base_url=settings.inference_base_url,
+        model=settings.inference_model,
+        api_key=settings.inference_api_key,
+    )
     session_manager: StreamableHTTPSessionManager = app.state.mcp_session_manager
     try:
         async with session_manager.run():

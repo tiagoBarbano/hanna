@@ -406,6 +406,34 @@ class Settings(BaseSettings):
         ),
     )
 
+    # Registry de modelos de inferência (ux-navegacao-selecao-modelo).
+    # SDD: REQ-072..080, RNF-017/019, RN-034
+    models_credential_key: str | None = Field(
+        default=None,
+        description=(
+            "Chave Fernet (32 bytes base64 urlsafe) para as credenciais do "
+            "registry de modelos (chaves de API e tokens GitHub — RNF-017/019). "
+            "Chave DEDICADA (blast radius separado da chave MCP); fora do "
+            "banco; ausente → salvar/editar modelo com chave ou token é "
+            "fail-closed (o seed do modelo de ambiente não a exige — QA-004)."
+        ),
+    )
+    copilot_device_flow_enabled: bool = Field(
+        default=False,
+        description=(
+            "Opt-in dedicado de egress de AUTENTICAÇÃO (github.com) para o "
+            "device flow do GitHub Copilot (REQ-080). Separado do desvio de "
+            "inferência não-loopback (RN-034); fail-closed (default False)."
+        ),
+    )
+    copilot_github_client_id: str | None = Field(
+        default=None,
+        description=(
+            "Client ID público do app OAuth do GitHub do dono para o device "
+            "flow do Copilot (client público — sem client secret no produto)."
+        ),
+    )
+
     log_level: str = Field(default="INFO")
 
 
