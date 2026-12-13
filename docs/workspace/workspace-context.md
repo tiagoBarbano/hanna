@@ -36,27 +36,49 @@ chat, inferência local (GPU NVIDIA RTX 3060 12 GB), memória persistente com
 embeddings, agentes, permissões, aprovações por operação, tarefas e dashboard.
 
 **Domínio/feature SDD:**
-`docs/domains/hanna/mvp/` (specification aprovada; analysis aprovada; run
-`docs/plan/sdd-runs/hanna-escopo-produto.json`).
+`docs/domains/hanna/mvp/` (specification, analysis, implementationPlan e
+planValidation aprovados; MVP fechado em 2026-12-07; run
+`docs/plan/sdd-runs/hanna-escopo-produto.json`). Novas features entram por
+runs SDD próprios, a partir do backlog em `docs/domains/hanna/backlog.md`.
 
 **Responsabilidade:**
-Construir o MVP da HANNA conforme a specification aprovada pelo Product Owner.
+Construir a HANNA conforme as specifications aprovadas pelo Product Owner.
 
-**Tecnologia:**
-Conforme stack proposta no req.md §7.2 (a confirmar no Implementation Plan):
-frontend Web (Next.js/TypeScript), backend Python (FastAPI), PostgreSQL +
-pgvector. Diretórios de aplicação criados em 2026-12-06 por decisão do
-Product Owner (Tiago Ventura); o conteúdo será criado apenas após aprovação
-do plano (gates `implementationPlan` e `planValidation`).
+**Tecnologia (implementada conforme o Implementation Plan aprovado):**
 
-**Ambientes (decisão do Product Owner, 2026-12-06):**
-- **Desenvolvimento:** máquina local (WSL, NVIDIA RTX 4060 Laptop 8 GB,
-  Docker 28.x) — apenas para desenvolvimento; não é alvo de produção.
-- **Produção/hospedagem:** minipc (especificações a confirmar no benchmark
-  de inferência — passo 6 do Implementation Plan). O modelo de inferência
-  confirmado (Qwen 7–8B instruct Q4_K_M via llama.cpp, embeddings MiniLM
-  384 dims) foi dimensionado para 12 GB (req.md §8); se o minipc não
-  sustentar, reavaliar com o Product Owner.
+- Backend: Python (FastAPI), asyncpg, PostgreSQL + pgvector, worker de jobs
+  (APScheduler), Alembic (migrations V001–V009).
+- Frontend: Next.js/TypeScript (App Router), Tailwind CSS + shadcn/ui.
+- Inferência: Strata — servidor local OpenAI-compatible servindo
+  `qwen4-35b-a3b-ud-iq3_xxs` (RTX 3060 12 GB); embeddings MiniLM 384 dims.
+  O llama-server (llama.cpp, profile `llama` do compose, GGUF Qwen2.5-7B/
+  Qwen3-4B Q4_K_M) permanece disponível para rollback.
+- Testes: pytest (unit/integração, testcontainers) e Playwright (e2e).
+- Diretórios de aplicação criados em 2026-12-06 por decisão do Product Owner
+  (Tiago Ventura); o conteúdo foi criado após aprovação do plano e o MVP
+  fechado em 2026-12-07 (ver
+  `docs/domains/hanna/mvp/implementation-summary.md`).
+
+**Ambientes:**
+
+- **Desenvolvimento:** máquina local (AMD Ryzen 9 5900HX, NVIDIA RTX 3060
+  12 GB, 32 GB RAM, WSL, Docker 28.x) — onde todo o projeto foi construído,
+  incluindo o agente de codificação (também servido via Strata); não é alvo
+  de produção. A configuração anterior (RTX 4060 Laptop 8 GB) e o benchmark
+  de 2026-12-07 permanecem registrados em
+  `docs/domains/hanna/mvp/sources/benchmark-dev-2026-12-07.md`.
+- **Inferência (decisão do Product Owner, 2026-12-12, registrada no run
+  `integracoes-mcp`):** a inferência do chat passou a apontar para o endpoint
+  Strata OpenAI-compatible na LAN (opt-in
+  `HANNA_INFERENCE_ALLOW_NON_LOOPBACK=true`; o default `false` preserva a
+  RN-009 de inferência exclusivamente loopback), com
+  `HANNA_INFERENCE_API_KEY` opcional. Desvio da RN-009 registrado, testado e
+  validado ao vivo; o llama-server local permanece para rollback.
+- **Produção/hospedagem:** a confirmar — o benchmark de inferência RN-010 na
+  máquina-alvo segue pendente e os gates de deployment dependem dele (ver
+  `docs/domains/hanna/backlog.md`). O plano original (Qwen 7–8B Q4_K_M via
+  llama.cpp dimensionado para 12 GB, req.md §8) foi superado pela decisão de
+  2026-12-12 e deve ser reavaliado com o Product Owner.
 
 ## 2.2 SDD Template
 
