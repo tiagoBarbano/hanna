@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="820" viewBox="0 0 1600 820" font-family="DejaVu Sans, 'Helvetica Neue', Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <!-- background -->
+  <rect width="1600" height="820" fill="#ffffff"/>
+
+  <!-- title -->
+  <text x="800" y="64" text-anchor="middle" font-size="30" font-weight="700" fill="#0f172a">One SDD run — the agent drafts, the human approves</text>
+  <text x="800" y="98" text-anchor="middle" font-size="16" fill="#64748b">The full workflow every HANNA feature follows</text>
+
+  <!-- lane label -->
+  <rect x="60" y="152" width="14" height="14" rx="3" fill="#0d9488"/>
+  <text x="82" y="164" font-size="15" font-weight="600" fill="#0f766e">AI AGENT — drafts the artifacts</text>
+
+  <!-- stage boxes -->
+  <!-- box 1: Specification -->
+  <rect x="78" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="144" y="236" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Specification</text>
+  <!-- box 2: Analysis -->
+  <rect x="242" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="308" y="236" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Analysis</text>
+  <!-- box 3: Implementation Plan -->
+  <rect x="406" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="472" y="222" text-anchor="middle" font-size="14" font-weight="600" fill="#134e4a">Implementation</text>
+  <text x="472" y="244" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Plan</text>
+  <!-- box 4: Plan Validation -->
+  <rect x="570" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="636" y="222" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Plan</text>
+  <text x="636" y="244" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Validation</text>
+  <!-- box 5: Implementation -->
+  <rect x="734" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="800" y="236" text-anchor="middle" font-size="14" font-weight="600" fill="#134e4a">Implementation</text>
+  <!-- box 6: Testing -->
+  <rect x="898" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="964" y="236" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Testing</text>
+  <!-- box 7: Traceability -->
+  <rect x="1062" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="1128" y="236" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Traceability</text>
+  <!-- box 8: Code Review -->
+  <rect x="1226" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="1292" y="222" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Code</text>
+  <text x="1292" y="244" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Review</text>
+  <!-- box 9: Deployment -->
+  <rect x="1390" y="186" width="132" height="88" rx="12" fill="#f0fdfa" stroke="#0d9488" stroke-width="2"/>
+  <text x="1456" y="236" text-anchor="middle" font-size="15" font-weight="600" fill="#134e4a">Deployment</text>
+
+  <!-- arrows between boxes -->
+  <line x1="215" y1="230" x2="237" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="379" y1="230" x2="401" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="543" y1="230" x2="565" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="707" y1="230" x2="729" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="871" y1="230" x2="893" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="1035" y1="230" x2="1057" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="1199" y1="230" x2="1221" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="1363" y1="230" x2="1385" y2="230" stroke="#94a3b8" stroke-width="2.5" marker-end="url(#arrow)"/>
+
+  <!-- gate connectors (dotted) -->
+  <line x1="144" y1="274" x2="144" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="308" y1="274" x2="308" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="472" y1="274" x2="472" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="636" y1="274" x2="636" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="800" y1="274" x2="800" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="964" y1="274" x2="964" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="1128" y1="274" x2="1128" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="1292" y1="274" x2="1292" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+  <line x1="1456" y1="274" x2="1456" y2="332" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+
+  <!-- gate circles -->
+  <circle cx="144" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 136 354 L 142 360 L 153 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="308" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 300 354 L 306 360 L 317 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="472" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 464 354 L 470 360 L 481 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="636" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 628 354 L 634 360 L 645 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="800" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 792 354 L 798 360 L 809 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="964" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 956 354 L 962 360 L 973 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1128" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 1120 354 L 1126 360 L 1137 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1292" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 1284 354 L 1290 360 L 1301 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="1456" cy="354" r="20" fill="#1e293b"/>
+  <path d="M 1448 354 L 1454 360 L 1465 348" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- gate caption -->
+  <text x="800" y="414" text-anchor="middle" font-size="15" fill="#475569">Every stage ends in a gate — only a human can approve it, with approver and evidence recorded</text>
+
+  <!-- connector to run record -->
+  <line x1="800" y1="430" x2="800" y2="466" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="3 4"/>
+
+  <!-- run record strip -->
+  <rect x="78" y="474" width="1444" height="92" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="800" y="512" text-anchor="middle" font-size="17" font-weight="600" fill="#0f172a">Append-only run record — docs/plan/sdd-runs/&lt;run-id&gt;.json</text>
+  <text x="800" y="540" text-anchor="middle" font-size="15" fill="#64748b">every transition, approver, and evidence — versioned, validated, auditable</text>
+
+  <!-- legend -->
+  <rect x="565" y="606" width="16" height="16" rx="4" fill="#0d9488"/>
+  <text x="589" y="619" font-size="15" fill="#334155">AI agent drafts the artifact</text>
+  <circle cx="850" cy="614" r="9" fill="#1e293b"/>
+  <path d="M 846 614 L 849 617 L 855 611" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="868" y="619" font-size="15" fill="#334155">Human approves the gate</text>
+
+  <!-- footer stats -->
+  <text x="800" y="686" text-anchor="middle" font-size="16" font-weight="600" fill="#475569">14 runs · 93 commits · one week · one human approver</text>
+  <text x="800" y="716" text-anchor="middle" font-size="13" fill="#94a3b8">HANNA — local-first AI assistant · built with the template-sdd kit</text>
+</svg>

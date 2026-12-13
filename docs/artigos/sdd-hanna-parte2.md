@@ -78,6 +78,10 @@ specification → analysis → implementationPlan → planValidation
 → implementation → testing → traceability → codeReview → deployment
 ```
 
+![One SDD run — the AI agent drafts each artifact; a human approves every gate; all decisions land in the append-only run record](assets/sdd-process.png)
+
+*The agent drafts, the human approves, and every decision is recorded — the pipeline behind every feature of HANNA.*
+
 The history is append-only; transitions are applied by a control script that enforces the state machine in code, so even the agent cannot "forget" a rule or mark something approved on its own. A typical feature day:
 
 1. **Specification** — I pick an item from the backlog; the agent drafts a functional specification with stable IDs (`REQ-###`, `RN-###`, `AC-###`) and open questions. I review and approve.
@@ -152,4 +156,8 @@ NOTE TO AUTHOR (remove before publishing):
 - MVP closure figures (164/164 tests, 93% coverage, 11/11 e2e) come from
   docs/domains/hanna/mvp/implementation-summary.md (2026-12-07).
 - Repo is public: https://github.com/tiagoBarbano/hanna (linked in the article).
+- Figure: docs/artigos/assets/sdd-process.{svg,png} — SVG is the editable source;
+  the PNG was rendered at 2x (3200×1640) via headless Chromium. Upload the PNG
+  to Medium where the image placeholder sits; delete the SVG/PNG note from the
+  published post.
 -->
