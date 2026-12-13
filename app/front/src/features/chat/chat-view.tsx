@@ -6,6 +6,8 @@ import {
   Bot,
   Check,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   Send,
@@ -40,6 +42,7 @@ import {
 } from "@/features/chat/chat.api";
 import { listModels, type ModelResponse } from "@/features/models/models.api";
 import { listAgents, type AgentResponse } from "@/features/agents/agents.api";
+import { usePersistentState } from "@/hooks/use-persistent-state";
 import { cn } from "cn";
 
 /** Formata a velocidade de geração em tokens/s (pt-BR: "43,6"). */
@@ -121,6 +124,12 @@ export function ChatView() {
   const [models, setModels] = useState<ModelResponse[]>([]);
   const [agents, setAgents] = useState<AgentResponse[]>([]);
   const [selectionBusy, setSelectionBusy] = useState(false);
+  // SDD: REQ-082/AC-100 + REQ-083/AC-101 — recolhimento do painel de
+  // conversas; persistido entre sessões (fallback: visível).
+  const [conversationsHidden, setConversationsHidden] = usePersistentState(
+    "hanna.chat.conversations.hidden",
+    false,
+  );
   const bottomRef = useRef<HTMLDivElement>(null);
 
   // Carrega as conversas do usuário; sem sessão → login (RNF-001).
@@ -445,57 +454,78 @@ export function ChatView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col md:flex-row">
-      <aside className="flex max-h-44 shrink-0 flex-col border-b bg-muted/30 md:max-h-none md:w-64 md:border-r md:border-b-0">
-        <div className="flex items-center justify-between border-b p-2.5 md:p-3">
-          <span className="text-sm font-semibold">Conversas</span>
-          <Button size="xs" onClick={handleNewConversation}>
-            <Plus aria-hidden="true" />
-            Nova
-          </Button>
-        </div>
-        <nav
-          aria-label="Lista de conversas"
-          className="flex-1 space-y-0.5 overflow-y-auto p-1.5"
-        >
-          {conversations.map((conversation) => {
-            const conversationTitle =
-              conversation.title === "" ? "Conversa sem título" : conversation.title;
-            return (
-              <div key={conversation.id} className="group relative flex items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRenaming(false);
-                    setSelectedId(conversation.id);
-                  }}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-lg py-2 pr-9 pl-2.5 text-left text-sm transition-colors",
-                    conversation.id === selectedId
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  <MessageSquare className="size-3.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{conversationTitle}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Excluir ${conversationTitle}`}
-                  onClick={() => {
-                    void handleDeleteConversation(conversation);
-                  }}
-                  className="absolute right-1.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition-[opacity,color,background-color] group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <Trash2 className="size-3.5" aria-hidden="true" />
-                </button>
-              </div>
-            );
-          })}
-        </nav>
-      </aside>
+      {!conversationsHidden && (
+        <aside className="flex max-h-44 shrink-0 flex-col border-b bg-muted/30 md:max-h-none md:w-64 md:border-r md:border-b-0">
+          <div className="flex items-center justify-between border-b p-2.5 md:p-3">
+            <span className="text-sm font-semibold">Conversas</span>
+            <Button size="xs" onClick={handleNewConversation}>
+              <Plus aria-hidden="true" />
+              Nova
+            </Button>
+          </div>
+          <nav
+            aria-label="Lista de conversas"
+            className="flex-1 space-y-0.5 overflow-y-auto p-1.5"
+          >
+            {conversations.map((conversation) => {
+              const conversationTitle =
+                conversation.title === "" ? "Conversa sem título" : conversation.title;
+              return (
+                <div key={conversation.id} className="group relative flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenaming(false);
+                      setSelectedId(conversation.id);
+                    }}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-lg py-2 pr-9 pl-2.5 text-left text-sm transition-colors",
+                      conversation.id === selectedId
+                        ? "bg-accent font-medium text-accent-foreground"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    <MessageSquare className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{conversationTitle}</span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Excluir ${conversationTitle}`}
+                    onClick={() => {
+                      void handleDeleteConversation(conversation);
+                    }}
+                    className="absolute right-1.5 rounded-md p-1.5 text-muted-foreground opacity-0 transition-[opacity,color,background-color] group-hover:opacity-100 hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <Trash2 className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              );
+            })}
+          </nav>
+        </aside>
+      )}
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
+          {/* SDD: REQ-082/AC-100 — toggle do painel de conversas. */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={
+              conversationsHidden
+                ? "Mostrar lista de conversas"
+                : "Ocultar lista de conversas"
+            }
+            aria-expanded={!conversationsHidden}
+            onClick={() => setConversationsHidden(!conversationsHidden)}
+          >
+            {conversationsHidden ? (
+              <PanelLeftOpen className="size-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="size-4" aria-hidden="true" />
+            )}
+          </Button>
           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <Bot className="size-4" aria-hidden="true" />
           </span>

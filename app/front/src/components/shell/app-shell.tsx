@@ -2,7 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, X } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import { cn } from "cn";
 
 // O drawer fecha pela navegação (onNavigate em SidebarContent) e por
 // Escape; não é preciso sincronizar com o pathname via effect.
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { SidebarContent } from "@/components/shell/sidebar-content";
 import { findNavItem } from "@/components/shell/nav-items";
+import { usePersistentState } from "@/hooks/use-persistent-state";
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -24,6 +26,12 @@ export interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
+  // SDD: REQ-081/AC-099 + REQ-083/AC-101 — recolhimento da sidebar
+  // desktop, persistido entre sessões (fallback: expandido).
+  const [sidebarCollapsed, setSidebarCollapsed] = usePersistentState(
+    "hanna.sidebar.collapsed",
+    false,
+  );
 
   // Tecla Escape fecha o drawer mobile.
   useEffect(() => {
@@ -44,8 +52,40 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <div className="flex h-dvh overflow-hidden">
-      <aside className="hidden w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
-        <SidebarContent />
+      <aside
+        id="sidebar-principal"
+        className={cn(
+          "hidden shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200 md:flex",
+          sidebarCollapsed ? "w-14" : "w-60",
+        )}
+      >
+        {/* SDD: REQ-081/AC-099 — controle de recolhimento (modo só-ícones). */}
+        <div
+          className={cn(
+            "flex shrink-0 items-center border-b border-sidebar-border",
+            sidebarCollapsed ? "justify-center p-2" : "justify-end p-2",
+          )}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={
+              sidebarCollapsed ? "Expandir menu de navegação" : "Recolher menu de navegação"
+            }
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="sidebar-principal"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            className="text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="size-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="size-4" aria-hidden="true" />
+            )}
+          </Button>
+        </div>
+        <SidebarContent collapsed={sidebarCollapsed} />
       </aside>
 
       {menuOpen && (

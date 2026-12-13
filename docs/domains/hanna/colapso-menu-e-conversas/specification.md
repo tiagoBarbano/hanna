@@ -182,12 +182,13 @@ Decisões confirmadas pelo PO em conversa (2026-12-12):
 
 | Critério | Requisito | Teste | Status |
 |----------|-----------|-------|--------|
-| AC-099 | REQ-081 | `pendente` | `pendente` |
-| AC-100 | REQ-082 | `pendente` | `pendente` |
-| AC-101 | REQ-083 | `pendente` | `pendente` |
+| AC-099 | REQ-081 | `tests/e2e/shell/sidebar-collapse.spec.ts` (recolhe para ícones mantendo navegação; expandir restaura rótulos) | `ok` |
+| AC-100 | REQ-082 | `tests/e2e/chat/conversation-panel-toggle.spec.ts` (oculta/restaura painel sem alterar conversa selecionada) | `ok` |
+| AC-101 | REQ-083 | ambos os specs (persistência após recarga + fallback com `localStorage` indisponível) | `ok` |
 
 ## 20. Histórico
 
 | Data | Alteração | Autor |
 |------|-----------|-------|
 | 2026-12-12 | Criação do rascunho a partir da demanda do PO em conversa + decisões de clarificação (`sources/demanda-po-2026-12-12.md`) | Agente SDD (PRD Writer) |
+| 2026-12-13 | Traceability preenchida na etapa de traceability (AC-099..101 mapeados aos specs e2e) | Agente SDD |

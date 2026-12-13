@@ -12,13 +12,18 @@ import { isActivePath, SHELL_NAV_SECTIONS } from "./nav-items";
 export interface SidebarContentProps {
   /** Fecha o drawer mobile ao navegar (informativo; a rota também fecha). */
   onNavigate?: () => void;
+  /**
+   * SDD: REQ-081/AC-099 — modo só-ícones (sidebar desktop recolhida).
+   * O drawer mobile nunca usa este modo (spec §3.2).
+   */
+  collapsed?: boolean;
 }
 
 /**
  * Conteúdo da sidebar: marca, navegação principal e encerramento de
  * sessão. Compartilhado entre a sidebar desktop e o drawer mobile.
  */
-export function SidebarContent({ onNavigate }: SidebarContentProps) {
+export function SidebarContent({ onNavigate, collapsed = false }: SidebarContentProps) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -36,17 +41,23 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
       <Link
         href="/dashboard"
         onClick={onNavigate}
-        className="flex items-center gap-2.5 px-4 pt-5 pb-4"
+        aria-label="HANNA — painel"
+        className={cn(
+          "flex items-center pt-5 pb-4",
+          collapsed ? "justify-center px-2" : "gap-2.5 px-4",
+        )}
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-violet-500 to-fuchsia-500 text-white shadow-md shadow-violet-500/25">
           <Sparkles className="size-4" aria-hidden="true" />
         </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate text-sm font-semibold tracking-tight">HANNA</span>
-          <span className="truncate text-[11px] text-sidebar-foreground/60">
-            assistente pessoal local
+        {!collapsed && (
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-semibold tracking-tight">HANNA</span>
+            <span className="truncate text-[11px] text-sidebar-foreground/60">
+              assistente pessoal local
+            </span>
           </span>
-        </span>
+        )}
       </Link>
 
       <nav
@@ -57,7 +68,12 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
             cabeçalho semântico da seção (WCAG 2.1 AA). */}
         {SHELL_NAV_SECTIONS.map((section) => (
           <div key={section.title}>
-            <h2 className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-sidebar-foreground/50 uppercase">
+            <h2
+              className={cn(
+                "text-[11px] font-semibold tracking-wide text-sidebar-foreground/50 uppercase",
+                collapsed ? "sr-only" : "px-3 pb-1",
+              )}
+            >
               {section.title}
             </h2>
             <div className="space-y-0.5">
@@ -70,8 +86,11 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
                     href={item.href}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
+                    aria-label={collapsed ? item.label : undefined}
+                    title={collapsed ? item.label : undefined}
                     className={cn(
-                      "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      "relative flex items-center rounded-lg text-sm font-medium transition-colors",
+                      collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-3 py-2",
                       active
                         ? "bg-sidebar-accent text-sidebar-accent-foreground"
                         : "text-sidebar-foreground/70 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground",
@@ -84,7 +103,7 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
                       />
                     )}
                     <Icon className="size-4" aria-hidden="true" />
-                    <span>{item.label}</span>
+                    {!collapsed && <span>{item.label}</span>}
                   </Link>
                 );
               })}
@@ -97,11 +116,16 @@ export function SidebarContent({ onNavigate }: SidebarContentProps) {
         <Button
           type="button"
           variant="ghost"
+          aria-label={collapsed ? "Sair" : undefined}
+          title={collapsed ? "Sair" : undefined}
           onClick={() => void handleLogout()}
-          className="w-full justify-start gap-2.5 text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className={cn(
+            "w-full text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            collapsed ? "justify-center px-2" : "justify-start gap-2.5",
+          )}
         >
           <LogOut className="size-4" aria-hidden="true" />
-          Sair
+          {!collapsed && "Sair"}
         </Button>
       </div>
     </>
