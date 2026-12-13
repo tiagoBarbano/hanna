@@ -5,7 +5,7 @@
   "title": "Navegação agrupada por seção e seleção de agente/modelo no chat",
   "project": "hanna",
   "createdAt": "2026-12-12T19:31:03Z",
-  "updatedAt": "2026-12-12T19:45:19Z",
+  "updatedAt": "2026-12-12T19:45:23Z",
   "artifacts": {
     "specification": "docs/domains/hanna/ux-navegacao-selecao-modelo/specification.md",
     "analysis": "docs/domains/hanna/ux-navegacao-selecao-modelo/analysis.md",
@@ -70,14 +70,22 @@
       ]
     },
     "codeReview": {
-      "status": "in_progress",
-      "updatedAt": "2026-12-12T19:45:19Z",
+      "status": "approved",
+      "updatedAt": "2026-12-12T19:45:20Z",
       "evidence": [
-        "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
-      ]
+        "Revisao humana do PO na conversa com o agente em 2026-12-12; relatorio independente: docs/domains/hanna/ux-navegacao-selecao-modelo/reviews/ux-navegacao-selecao-modelo-independent-review.md (apto com ressalvas, R-1/R-2 tratados); suítes 708/708 e e2e 37/37 verdes em 7180df0"
+      ],
+      "approver": "Tiago Ventura (PO)"
     },
     "deployment": {
-      "status": "not_started"
+      "status": "deployed",
+      "updatedAt": "2026-12-12T19:45:23Z",
+      "evidence": [
+        "Stack validada pelo orquestrador: health ok, /models HTTP 200, worker ativo; deploy confirmado pelo dono na conversa de 2026-12-12"
+      ],
+      "approver": "Tiago Ventura (PO)",
+      "environment": "local (docker compose: api 127.0.0.1:8001, front 127.0.0.1:3000)",
+      "version": "7180df0"
     }
   },
   "history": [
@@ -352,6 +360,46 @@
       "actor": "agente-sdd",
       "evidence": [
         "etapa 'codeReview' iniciada via sdd/scripts/control.py start"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:20Z",
+      "stage": "codeReview",
+      "from": "in_progress",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Revisao humana do PO na conversa com o agente em 2026-12-12; relatorio independente: docs/domains/hanna/ux-navegacao-selecao-modelo/reviews/ux-navegacao-selecao-modelo-independent-review.md (apto com ressalvas, R-1/R-2 tratados); suítes 708/708 e e2e 37/37 verdes em 7180df0"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:21Z",
+      "stage": "deployment",
+      "from": "not_started",
+      "to": "ready",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Stack local implantada via docker compose (api healthy, worker/front up) em HEAD 7180df0"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:22Z",
+      "stage": "deployment",
+      "from": "ready",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Registro do deploy local: docker compose up -d --build api worker; health GET /api/v1/health ok"
+      ]
+    },
+    {
+      "at": "2026-12-12T19:45:23Z",
+      "stage": "deployment",
+      "from": "in_progress",
+      "to": "deployed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Stack validada pelo orquestrador: health ok, /models HTTP 200, worker ativo; deploy confirmado pelo dono na conversa de 2026-12-12"
       ]
     }
   ]
