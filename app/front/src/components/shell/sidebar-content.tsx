@@ -13,7 +13,7 @@ export interface SidebarContentProps {
   /** Fecha o drawer mobile ao navegar (informativo; a rota também fecha). */
   onNavigate?: () => void;
   /**
-   * SDD: REQ-081/AC-099 — modo só-ícones (sidebar desktop recolhida).
+   * SDD: REQ-081, AC-099 — modo só-ícones (sidebar desktop recolhida).
    * O drawer mobile nunca usa este modo (spec §3.2).
    */
   collapsed?: boolean;

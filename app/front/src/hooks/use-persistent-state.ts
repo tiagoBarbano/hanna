@@ -3,7 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 /**
- * SDD: REQ-083/AC-101 — estado de UI persistido em `localStorage`.
+ * SDD: REQ-083, AC-101 — estado de UI persistido em `localStorage`.
  *
  * Implementado com `useSyncExternalStore` (evita `setState` em effect e
  * mismatch de hidratação):

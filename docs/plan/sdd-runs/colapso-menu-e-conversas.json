@@ -1,0 +1,257 @@
+{
+  "schemaVersion": 1,
+  "workflow": "full",
+  "runId": "colapso-menu-e-conversas",
+  "title": "Recolhimento (collapse) do menu principal e da lista de conversas no chat",
+  "project": "hanna",
+  "createdAt": "2026-12-13T00:37:45Z",
+  "updatedAt": "2026-12-13T00:38:02Z",
+  "artifacts": {
+    "analysis": "docs/domains/hanna/colapso-menu-e-conversas/analysis.md",
+    "implementationPlan": "docs/domains/hanna/colapso-menu-e-conversas/implementation-plan.md",
+    "independentReview": "docs/domains/hanna/colapso-menu-e-conversas/reviews/colapso-menu-e-conversas-independent-review.md"
+  },
+  "stages": {
+    "specification": {
+      "status": "approved",
+      "updatedAt": "2026-12-13T00:37:47Z",
+      "evidence": [
+        "Aprovacao humana explicita na conversa com o agente em 2026-12-12; specification docs/domains/hanna/colapso-menu-e-conversas/specification.md (REQ-081..083, AC-099..101)"
+      ],
+      "approver": "Tiago Ventura (PO)"
+    },
+    "analysis": {
+      "status": "approved",
+      "updatedAt": "2026-12-13T00:37:50Z",
+      "evidence": [
+        "Aprovacao humana explicita na conversa em 2026-12-13; analise docs/domains/hanna/colapso-menu-e-conversas/analysis.md (impacto baixo, somente frontend)"
+      ],
+      "approver": "Tiago Ventura (PO)"
+    },
+    "implementationPlan": {
+      "status": "approved",
+      "updatedAt": "2026-12-13T00:37:53Z",
+      "evidence": [
+        "Aprovacao humana explicita na conversa em 2026-12-13; plano docs/domains/hanna/colapso-menu-e-conversas/implementation-plan.md"
+      ],
+      "approver": "Tiago Ventura (PO)"
+    },
+    "planValidation": {
+      "status": "approved",
+      "updatedAt": "2026-12-13T00:37:56Z",
+      "evidence": [
+        "Validacao independente aprovada com ressalvas (reviews/colapso-menu-e-conversas-plan-validation.md); retificacoes QA-001..004 aplicadas no plano 1.4 (commit c48fedf); aprovacao humana explicita na conversa em 2026-12-13"
+      ],
+      "approver": "Tiago Ventura (PO)"
+    },
+    "implementation": {
+      "status": "completed",
+      "updatedAt": "2026-12-13T00:37:58Z",
+      "evidence": [
+        "Marcos 1-4 implementados: hook use-persistent-state (useSyncExternalStore), sidebar modo icones (REQ-081), toggle painel conversas (REQ-082), persistencia localStorage (REQ-083); tsc/eslint limpos; docker front rebuildado"
+      ]
+    },
+    "testing": {
+      "status": "completed",
+      "updatedAt": "2026-12-13T00:38:00Z",
+      "evidence": [
+        "Playwright: 7/7 novos testes verdes (sidebar-collapse + conversation-panel-toggle); suíte completa 42/43 (falha unica = memory-control, flakiness pre-existente, passa isolado); backend baseline 708/708; tsc/eslint limpos"
+      ]
+    },
+    "traceability": {
+      "status": "completed",
+      "updatedAt": "2026-12-13T00:38:02Z",
+      "evidence": [
+        "Specification 19 preenchida; sem criterios pendentes"
+      ]
+    },
+    "codeReview": {
+      "status": "not_started"
+    },
+    "deployment": {
+      "status": "not_started"
+    }
+  },
+  "history": [
+    {
+      "at": "2026-12-13T00:37:45Z",
+      "stage": "specification",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Demanda do PO em conversa (2026-12-12) apos conclusao do run ux-navegacao-selecao-modelo: adicionar recolhimento/collapse no menu principal e dentro do chat para as conversas"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:46Z",
+      "stage": "specification",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'specification' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:47Z",
+      "stage": "specification",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao humana explicita na conversa com o agente em 2026-12-12; specification docs/domains/hanna/colapso-menu-e-conversas/specification.md (REQ-081..083, AC-099..101)"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:48Z",
+      "stage": "analysis",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Analise produzida a partir de inspecao dos componentes (app-shell.tsx, sidebar-content.tsx, chat-view.tsx) e da specification aprovada"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:49Z",
+      "stage": "analysis",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'analysis' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:50Z",
+      "stage": "analysis",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao humana explicita na conversa em 2026-12-13; analise docs/domains/hanna/colapso-menu-e-conversas/analysis.md (impacto baixo, somente frontend)"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:51Z",
+      "stage": "implementationPlan",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Redacao do plano tecnico a partir da specification e analise aprovadas"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:52Z",
+      "stage": "implementationPlan",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'implementationPlan' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:53Z",
+      "stage": "implementationPlan",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Aprovacao humana explicita na conversa em 2026-12-13; plano docs/domains/hanna/colapso-menu-e-conversas/implementation-plan.md"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:54Z",
+      "stage": "planValidation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Validacao independente do plano antes da implementacao"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:55Z",
+      "stage": "planValidation",
+      "from": "in_progress",
+      "to": "awaiting_approval",
+      "actor": "agente-sdd",
+      "evidence": [
+        "etapa 'planValidation' submetida a aprovacao humana via sdd/scripts/control.py request"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:56Z",
+      "stage": "planValidation",
+      "from": "awaiting_approval",
+      "to": "approved",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Validacao independente aprovada com ressalvas (reviews/colapso-menu-e-conversas-plan-validation.md); retificacoes QA-001..004 aplicadas no plano 1.4 (commit c48fedf); aprovacao humana explicita na conversa em 2026-12-13"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:57Z",
+      "stage": "implementation",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Implementacao dos marcos 1-4 do plano aprovado"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:58Z",
+      "stage": "implementation",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Marcos 1-4 implementados: hook use-persistent-state (useSyncExternalStore), sidebar modo icones (REQ-081), toggle painel conversas (REQ-082), persistencia localStorage (REQ-083); tsc/eslint limpos; docker front rebuildado"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:37:59Z",
+      "stage": "testing",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Execucao das baselinas e dos testes e2e dos AC-099..101"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:38:00Z",
+      "stage": "testing",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Playwright: 7/7 novos testes verdes (sidebar-collapse + conversation-panel-toggle); suíte completa 42/43 (falha unica = memory-control, flakiness pre-existente, passa isolado); backend baseline 708/708; tsc/eslint limpos"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:38:01Z",
+      "stage": "traceability",
+      "from": "not_started",
+      "to": "in_progress",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Mapeamento AC-099..101 para specs e2e na specification 19"
+      ]
+    },
+    {
+      "at": "2026-12-13T00:38:02Z",
+      "stage": "traceability",
+      "from": "in_progress",
+      "to": "completed",
+      "actor": "agente-sdd",
+      "evidence": [
+        "Specification 19 preenchida; sem criterios pendentes"
+      ]
+    }
+  ]
+}

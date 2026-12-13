@@ -30,7 +30,7 @@ em telas menores e concentrando o foco na conversa.
 ## 2. Contexto
 
 O menu principal é uma sidebar fixa com 12 itens agrupados em seções
-(run `ux-navegacao-selecao-modelo`, REQ-071) e a página de chat exibe um
+(run `ux-navegacao-selecao-modelo`) e a página de chat exibe um
 painel lateral com a lista de conversas ao lado da conversa ativa. Em telas
 menores ou quando o usuário quer foco, não há forma de reduzir o espaço
 ocupado por esses painéis. O PO pediu (2026-12-12) um recolhimento/collapse

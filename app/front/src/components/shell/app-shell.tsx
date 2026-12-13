@@ -26,7 +26,7 @@ export interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
-  // SDD: REQ-081/AC-099 + REQ-083/AC-101 — recolhimento da sidebar
+  // SDD: REQ-081, AC-099, REQ-083, AC-101 — recolhimento da sidebar
   // desktop, persistido entre sessões (fallback: expandido).
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentState(
     "hanna.sidebar.collapsed",
@@ -59,7 +59,7 @@ export function AppShell({ children }: AppShellProps) {
           sidebarCollapsed ? "w-14" : "w-60",
         )}
       >
-        {/* SDD: REQ-081/AC-099 — controle de recolhimento (modo só-ícones). */}
+        {/* SDD: REQ-081, AC-099 — controle de recolhimento (modo só-ícones). */}
         <div
           className={cn(
             "flex shrink-0 items-center border-b border-sidebar-border",

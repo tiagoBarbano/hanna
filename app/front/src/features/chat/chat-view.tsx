@@ -124,7 +124,7 @@ export function ChatView() {
   const [models, setModels] = useState<ModelResponse[]>([]);
   const [agents, setAgents] = useState<AgentResponse[]>([]);
   const [selectionBusy, setSelectionBusy] = useState(false);
-  // SDD: REQ-082/AC-100 + REQ-083/AC-101 — recolhimento do painel de
+  // SDD: REQ-082, AC-100, REQ-083, AC-101 — recolhimento do painel de
   // conversas; persistido entre sessões (fallback: visível).
   const [conversationsHidden, setConversationsHidden] = usePersistentState(
     "hanna.chat.conversations.hidden",
@@ -507,7 +507,7 @@ export function ChatView() {
 
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex shrink-0 items-center gap-2 border-b px-4 py-3">
-          {/* SDD: REQ-082/AC-100 — toggle do painel de conversas. */}
+          {/* SDD: REQ-082, AC-100 — toggle do painel de conversas. */}
           <Button
             type="button"
             variant="ghost"

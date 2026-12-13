@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * SDD: REQ-081/AC-099, REQ-083/AC-101 — recolhimento (collapse) do menu
+ * SDD: REQ-081, AC-099, REQ-083, AC-101 — recolhimento (collapse) do menu
  * principal: modo só-ícones com itens navegáveis/identificáveis, estado
  * persistido entre recarregamentos e fallback expandido sem erro quando o
  * `localStorage` está indisponível.
