@@ -338,15 +338,24 @@ class ModelsService:
             if current is None:
                 msg = f"modelo {model_id} não encontrado"
                 raise NotFoundError(msg)
+            total = await self._repo.count_all()
+            if total <= 1:
+                # SDD: RN-031 — o registry deve sempre ter ao menos um
+                # modelo padrão; o último modelo não pode ser removido
+                # (decisão do dono no gate codeReview, achado R-2).
+                raise ConflictError(
+                    "O último modelo não pode ser removido: o registry "
+                    "deve sempre ter ao menos um modelo. Cadastre outro "
+                    "modelo antes de remover este (RN-031).",
+                    code="last_model_in_use",
+                )
             if current.is_default:
-                total = await self._repo.count_all()
-                if total > 1:
-                    raise ConflictError(
-                        "O modelo padrão não pode ser removido enquanto "
-                        "existirem outros modelos: marque outro como padrão "
-                        "primeiro (RN-031).",
-                        code="default_model_in_use",
-                    )
+                raise ConflictError(
+                    "O modelo padrão não pode ser removido enquanto "
+                    "existirem outros modelos: marque outro como padrão "
+                    "primeiro (RN-031).",
+                    code="default_model_in_use",
+                )
             default = await self._repo.get_default()
             default_id = None if current.is_default else (
                 default.id if default is not None else None

@@ -268,6 +268,32 @@ class TestDefaultModelInvariants:
             await _set_default(client, SEED_MODEL_NAME)
             await _cleanup_model(client, second)
 
+    # SDD: RN-031, AC-094 — decisão do dono no gate codeReview (achado R-2):
+    # o registry deve sempre ter ao menos um modelo; o último não é removível.
+    async def test_delete_last_model_blocked(
+        self, client: httpx.AsyncClient
+    ) -> None:
+        await _login(client)
+        listed = await client.get("/api/v1/models")
+        assert listed.status_code == 200
+        # Isola o cenário: remove modelos residuais de outros testes
+        # (estado pode/share ser compartilhado entre arquivos da suíte).
+        for item in listed.json()["items"]:
+            if item["name"] != SEED_MODEL_NAME:
+                if item["is_default"]:
+                    await _set_default(client, SEED_MODEL_NAME)
+                response = await client.delete(f"/api/v1/models/{item['id']}")
+                assert response.status_code in (204, 409), response.text
+        seed = await _find_model(client, SEED_MODEL_NAME)
+        if seed is None:
+            # Seed ausente (resíduo de outro teste): recria para isolar.
+            await _create_model(client, SEED_MODEL_NAME)
+            seed = await _find_model(client, SEED_MODEL_NAME)
+        assert seed is not None
+        response = await client.delete(f"/api/v1/models/{seed['id']}")
+        assert response.status_code == 409
+        assert response.json()["error"] == "last_model_in_use"
+
     # SDD: RN-031
     async def test_cannot_unmark_default_without_substitute(
         self, client: httpx.AsyncClient
